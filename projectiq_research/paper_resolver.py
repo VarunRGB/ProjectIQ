@@ -50,16 +50,8 @@ def title_similarity(left: Optional[str], right: Optional[str]) -> float:
 
 
 def _surname_tokens(value: str) -> set[str]:
-    # Name matching remains conservative: a matching surname is corroboration,
-    # but a missing surname match is not by itself grounds to reject a paper.
-    result = set()
-    for part in re.split(r",|\band\b|&", value, flags=re.I):
-        words = normalise_title(part).split()
-        if words:
-            result.add(words[-1])
-            if len(words) > 1 and len(words[0]) > 2:
-                result.add(words[0])  # Lastname, Firstname citation layouts
-    return result
+    from .metadata_repairs import surnames
+    return surnames(value)
 
 
 def _candidate_author_match(paper: PaperReference, candidate: AcademicPaperMetadata) -> bool:
@@ -230,4 +222,17 @@ class AcademicPaperResolver:
                 pass
             except (ValueError, KeyError, TypeError):
                 pass
+        if not doi:
+            from .metadata_repairs import arxiv_identifier
+            identifier=arxiv_identifier(paper.raw)
+            if identifier:
+                try:
+                    expected='10.48550/arxiv.'+identifier
+                    item=self._get_json(f"{OPENALEX_WORKS}/https://doi.org/{expected}",
+                        params={"api_key":self.openalex_api_key} if self.openalex_api_key else None)
+                    record=self._openalex_metadata(item)
+                    if normalise_doi(record.doi) and record.doi.casefold()==expected:
+                        return record
+                except (requests.RequestException,ValueError,KeyError,TypeError,AttributeError):
+                    pass
         return self._openalex_by_title(paper.title or "", paper=paper)
