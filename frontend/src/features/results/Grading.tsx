@@ -182,9 +182,10 @@ function ReviewDrawer({ vm, c, crit, onClose, onSaved, caps, reload }: { vm: Vie
       )}
       {msg && <div className="mt"><Callout tone="info">{msg}</Callout></div>}
       {saveErr && <div className="mt"><Callout tone="bad" title="Not saved">{saveErr}</Callout></div>}
-      {(pending || modelDecision?.action === 'DEFER') && (
+      {judgment && !existing && (pending || modelDecision?.action === 'DEFER' || (c.status === 'UNASSESSED' && !modelDecision)) && (
         <div className="row mt">
           {pending && <button className="btn" disabled={busy || !caps?.rubricReassessment} onClick={() => reassess(false)}>Reassess with the rubric model</button>}
+          {!pending && c.status === 'UNASSESSED' && !modelDecision && <button className="btn" disabled={busy || !caps?.rubricReassessment} onClick={() => reassess(false)}>Generate AI proposal</button>}
           {!pending && modelDecision?.action === 'DEFER' && <button className="btn" disabled={busy || !caps?.rubricReassessment} onClick={() => reassess(true)}>Retry the AI judgment</button>}
           <span className="tiny muted">Runs the rubric model for this criterion only. No agents are rerun.</span>
         </div>

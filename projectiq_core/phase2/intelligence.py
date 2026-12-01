@@ -82,6 +82,10 @@ def select_candidates(bundle,c):
     from .hardening import candidate_filter
     allowed=candidate_filter(bundle,c,allowed)
     terms=tokens(c.title+' '+c.description);hints=_SECTION_HINTS.get(f,())
+    from projectiq_documents.profile import modern_bundle
+    from .hardening import report_facts,report_items
+    facts=report_facts(report_items(bundle),experimental=True) if modern_bundle(bundle) else {}
+    priority_signals=set(facts.get('test_scenarios' if f=='TEST_STRATEGY' else 'design_description' if f=='DESIGN' else '',[]))
     def rank(e):
         section=str(e.data.get('section','')).lower();relevance=len(terms & tokens(e.label+' '+e.text));heading=sum(h in section for h in hints)
         sev=severity(e) if e.kind=='STATIC_SOURCE' else -1
@@ -101,6 +105,7 @@ def select_candidates(bundle,c):
             priority=30+heading*12+relevance*3 if e.kind=='REPORT_EXCERPT' else 20
             if f=='TEST_STRATEGY' and e.kind=='REPORT_EXCERPT' and any(x in section for x in ('test','validation')):priority+=60
         else:priority=0
+        if e.id in priority_signals:priority+=100
         return (-priority,-relevance,e.id)
     ranked=sorted(allowed,key=rank);best=[];locators=set();codes=set()
     def add(e):

@@ -31,7 +31,7 @@ def _body(e):
 def _find(items, pattern):
     return [e for e in items if re.search(pattern,_body(e),re.I)]
 
-def report_facts(items):
+def report_facts(items, *, experimental=False):
     """Return source-linked lexical signals, with no claim of complete extraction."""
     # A validation limitation by itself is not a test scenario. Require an
     # observable action and expected outcome, in plan context (or same sentence).
@@ -45,7 +45,12 @@ def report_facts(items):
     limitations=_find(items,r'\b(?:not (?:assert|claim|executed|run|tested|verified)|does\s*not\s*assert|not been (?:executed|tested)|no tests? (?:have been |were )?(?:executed|run|performed)|independent verification is required|limitations?|not established|outside (?:the )?scope|requires? (?:independent |manual )?(?:review|verification|testing))\b')
     design=_sections(items,r'architecture|design|data model|database|interface|methodology|implementation')
     design=[e for e in design if re.search(r'\b(?:components?|layers?|tables?|schemas?|modules?|interfaces?|clients?|servers?|databases?|apis?|controllers?|services?|data flow|relationships?|foreign keys?|pipelines?|entities)\b',_body(e),re.I) and re.search(r'\b(?:uses?|stores?|connects?|calls?|sends?|receives?|handles?|contains?|consists?|between|links?|references?|separates?|reads?|writes?|routes?|responsible|because|through|maps?|passes?|queries|provides?)\b',_body(e),re.I) and len(_body(e).split())>=8]
-    return {'test_scenarios':[e.id for e in scenarios], 'negative_checks':[e.id for e in negative], 'limitations':[e.id for e in limitations], 'design_description':[e.id for e in design]}
+    result={'test_scenarios':[e.id for e in scenarios], 'negative_checks':[e.id for e in negative], 'limitations':[e.id for e in limitations], 'design_description':[e.id for e in design]}
+    if experimental:
+        from ..stabilization_signals import experimental_facts
+        for k,values in experimental_facts(items).items():
+            result[k]=list(dict.fromkeys(result[k]+values))
+    return result
 
 def _quality(e):
     return e.kind=='STATIC_SOURCE' and e.data.get('record_type') in ('quality','findings') and bool(e.data.get('code') or e.label) and bool(e.data.get('source_locations'))
@@ -76,7 +81,8 @@ def prerequisite(bundle,c):
         return 'REPORT_EXTRACTION_REQUIRES_REVIEW'
     from .intelligence import focus,runtime_inventory
     from .research_policy import is_research,research_state,PRESENT
-    f=focus(c);facts=report_facts(report_items(bundle))
+    from projectiq_documents.profile import modern_bundle
+    f=focus(c);facts=report_facts(report_items(bundle),experimental=modern_bundle(bundle))
     if is_research(c):
         if research_state(bundle)!=PRESENT:return None # existing absence/inconclusive policy
         r=research_facts(bundle)
@@ -96,6 +102,11 @@ def prerequisite(bundle,c):
 def candidate_filter(bundle,c,allowed):
     if not active(bundle):return allowed
     from .intelligence import focus
+    from projectiq_documents.profile import modern_bundle
+    if modern_bundle(bundle):
+        from ..stabilization_signals import meaningful
+        from .research_policy import is_research
+        allowed=[e for e in allowed if e.kind!='REPORT_EXCERPT' or meaningful(e.text,str(e.data.get('section','')),research=is_research(c))]
     if focus(c)=='IMPLEMENTATION':return [e for e in allowed if e.kind!='STATIC_SOURCE' or _implementation(e)]
     return allowed
 
@@ -105,7 +116,12 @@ def validate(bundle,c,level,refs,rationale,feedback):
     if code:raise ValueError(code)
     from .intelligence import focus,runtime_inventory
     from .research_policy import is_research
-    f=focus(c);ids={e.id for e in refs};facts=report_facts(report_items(bundle))
+    from projectiq_documents.profile import modern_bundle
+    f=focus(c);ids={e.id for e in refs};facts=report_facts(report_items(bundle),experimental=modern_bundle(bundle))
+    if modern_bundle(bundle):
+        from ..stabilization_signals import meaningful
+        if any(e.kind=='REPORT_EXCERPT' and not meaningful(e.text,str(e.data.get('section','')),research=is_research(c)) for e in refs):
+            raise ValueError('REPORT_EXCERPT_NOT_SUBSTANTIVE')
     prose=' '.join([rationale]+([feedback.strength,feedback.limitation,feedback.improvement] if feedback else []))
     if suspicious(prose):raise ValueError('UNTRUSTED_INSTRUCTION_IN_PROPOSAL')
     if f=='DESIGN' and level.fraction>0 and not ids.intersection(facts['design_description']):raise ValueError('DESIGN_CITATION_NOT_SUBSTANTIVE')

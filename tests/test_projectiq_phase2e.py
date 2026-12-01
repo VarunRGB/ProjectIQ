@@ -168,11 +168,15 @@ class Workflow(unittest.TestCase):
         self.executioner=Mock(return_value=self.raw['executioner'])
         self.modules={'projectiq_integrity.document_check':NS(check_document=self.integrity),
                       'projectiq_research.agent':NS(analyze_research_document=self.research),
-                      'projectiq_executioner.orchestration':NS(evaluate=self.executioner),
                       'projectiq_summarizer.config':NS(Settings=lambda **kw:NS(num_ctx=8192,seed=42,ollama_url='http://localhost:11434',model='test')),
                       'projectiq_summarizer.llm':NS(OllamaClient=lambda s:self.llm),
                       'projectiq_summarizer.summariser':NS(summarise=self.summary),
                       'projectiq_summarizer.pipeline':NS(evaluate=self.legacy)}
+        # Preserve the real package and its __path__: CLI construction imports
+        # phase9b, which imports orchestration.contracts. Mock only execution.
+        from projectiq_executioner.phase9b import unified  # load real dependencies before mocks
+        execution_patch=patch('projectiq_executioner.orchestration.evaluate',self.executioner)
+        execution_patch.start();self.addCleanup(execution_patch.stop)
         self.stack=patch.dict(sys.modules,self.modules);self.stack.start();self.addCleanup(self.stack.stop)
         self.release=Mock(return_value='UNLOAD_VERIFIED');p=patch('projectiq_core.resources.release_ollama_model',self.release);p.start();self.addCleanup(p.stop)
     def live(self,out,r=None,**kw):

@@ -177,13 +177,22 @@ def prepare(bundle, rubric, *, criterion_ids=None, existing=None, max_chars=1800
                 for i,values in enumerate(groups.values()):slots['RUNTIME_SCOPE_'+str(i+1)]=values
                 # A scope slot can overlap other existing slots; enforce unique
                 # refs and minimum evidence in final deterministic validation.
-        if recovery_codes and c.id in recovery_codes:request[-1]['previous_validation_error']=recovery_codes[c.id]
+        if recovery_codes and c.id in recovery_codes:
+            code=recovery_codes[c.id]
+            request[-1]['previous_validation_error']=code
+            from ..stabilization_signals import RECOVERY_GUIDANCE
+            if code in RECOVERY_GUIDANCE:request[-1]['recovery_instruction']=RECOVERY_GUIDANCE[code]
         if is_research(c):
             request[-1]['description']+=' Grade ONLY use of research/technical sources and citation integration; never project functionality. Cite actual native reference records. Unverified metadata or older sources are not automatically invalid.'
             request[-1]['research_inventory']=research_record(bundle).data
         if focus(c)=='FUNCTIONAL':request[-1]['runtime_inventory']=runtime_summary(bundle)
         if hardening.active(bundle):
-            facts=hardening.report_facts(hardening.report_items(bundle))
+            from projectiq_documents.profile import modern_bundle
+            facts=hardening.report_facts(hardening.report_items(bundle),experimental=modern_bundle(bundle))
+            if modern_bundle(bundle) and focus(c)=='DESIGN':
+                request[-1]['description']+=' Do not claim missing components without naming and grounding them. Describe the documented architecture and specific limits of the evidence.'
+            if modern_bundle(bundle) and focus(c)=='TEST_STRATEGY':
+                request[-1]['description']+=' Documented ML experiments, held-out validation, baselines, ablation and error analysis are valid reported evaluation evidence; they are not independently executed tests.'
             request[-1]['verified_report_signals']={k:[aliases[eid] for eid in v if eid in aliases] for k,v in facts.items()}
             if is_research(c):
                 request[-1]['description']+=' Do not require replication unless the teacher explicitly does; distinguish metadata, relevance, and use. A verified, linked supporting-engineering source can justify bounded credit even if its main research task differs. Do not claim direct relevance or full claim verification.'
