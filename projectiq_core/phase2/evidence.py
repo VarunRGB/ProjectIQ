@@ -142,23 +142,38 @@ def build_evidence(evaluation_path: Path, *, acknowledge_imported=False, loader=
         seen.add(e.id);items.append(e)
     from .hardening import suspicious, VERSION
     legacy_l=legacy_l or legacy_research
-    text='';extracted_hash=None;extraction='UNAVAILABLE';suspect=[]
+    from projectiq_documents.profile import modern_collection, section_chunks as layout_chunks, page_metadata
+    from projectiq_documents.layout import VERSION as LAYOUT_VERSION
+    modern=modern_collection(root)
+    text='';extracted_hash=None;extraction='UNAVAILABLE';suspect=[];layout=None
     try:
-        if loader is None:
-            from projectiq_summarizer.loaders import load_text
-            loader=load_text
-        full=loader(report)
+        if loader is None and modern and report.suffix.lower()=='.pdf':
+            from projectiq_documents import extract_pdf
+            layout=extract_pdf(report)
+            full=layout.text
+        else:
+            if loader is None:
+                from projectiq_summarizer.loaders import load_text_legacy
+                loader=load_text_legacy
+            full=loader(report)
         if not isinstance(full,str) or not full.strip():raise ValueError('EMPTY_EXTRACTED_TEXT')
         extracted_hash=sha(full.encode('utf-8'));text=full[:MAX_TEXT]
         if not legacy_l:suspect=suspicious(full)
         extraction='COMPLETE' if len(full)<=MAX_TEXT else 'TRUNCATED'
         if extraction=='TRUNCATED':notes.append('Report evidence capped; omitted text is not evidence of absence.')
-        for start,end,excerpt,section in section_chunks(text):
+        if layout is not None and layout.warnings:
+            notes.extend('Document extraction: '+warning for warning in layout.warnings)
+            if any(w.endswith('_NO_TEXT_LAYER') for w in layout.warnings):
+                extraction='TRUNCATED'
+        chunks=layout_chunks(text,heading_lines=layout.heading_lines if layout is not None else None) if modern else section_chunks(text)
+        page_spans=layout.page_spans() if layout is not None else []
+        for start,end,excerpt,section in chunks:
             add('report','REPORT_EXCERPT',f'{section} | Report characters {start}–{end}',excerpt,ev.submission.report_sha256,
                 f'extracted_text:{start}:{end}','REPORT_SNAPSHOT',True,
-                ['Text claim, not independently verified fact.'],{'start':start,'end':end,'extracted_text_sha256':extracted_hash,'section':section})
+                ['Text claim, not independently verified fact.'],{'start':start,'end':end,'extracted_text_sha256':extracted_hash,'section':section,**page_metadata(page_spans,start,end)})
     except Exception:
         notes.append('Report text extraction unavailable; report-dependent grading coverage may be incomplete.')
+    if modern:observations['document_extraction_profile']=LAYOUT_VERSION
     if not legacy_l:
         observations['evaluation_policy']={'version':'L1' if legacy_l1 else VERSION,'suspect_spans':suspect,'automatic_judgment':'REVIEW_REQUIRED' if suspect else 'EVIDENCE_CONSTRAINED'}
         if suspect:notes.append('Evaluator-directed report content detected; automated qualitative judgments withheld. This is not a misconduct conclusion.')
@@ -302,7 +317,7 @@ def build_evidence(evaluation_path: Path, *, acknowledge_imported=False, loader=
                 ['Reviewed scenario only; never establishes whole-route or exact planned-test coverage.'],{'scope':'REVIEWED_SCENARIO_ONLY','check_id':check,'suite':kind,'outcome':outcome,'commit_sha':commit,'observations':[f'/suites/{s}/observations/{o}' for s,o,_,_ in matches],'target':safe_target(row.get('target')),'expected_assertions':safe_assertions(row.get('expected_assertions')),'observation_details':observation_details(suites,matches,legacy_l=legacy_l)})
     if not legacy_l and 'summarizer' in raws and extraction=='COMPLETE':
         from .hardening import grounded_summary
-        observations['summarizer']['grounded_summary']=grounded_summary(text, legacy_l1=legacy_l1)
+        observations['summarizer']['grounded_summary']=grounded_summary(text, legacy_l1=legacy_l1, layout_sections=modern, heading_lines=layout.heading_lines if layout is not None else None)
         observations['summarizer']['summary_display_method']='EXTRACTIVE_REPORT_CLAIMS'
     if not legacy_l and 'executioner' in raws:
         ex=observations['executioner'];raw=raws['executioner']

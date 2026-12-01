@@ -147,7 +147,7 @@ def display_feedback(bundle,c,refs,feedback):
     return feedback
 
 
-def grounded_summary(text, *, legacy_l1=False):
+def grounded_summary(text, *, legacy_l1=False, layout_sections=False, heading_lines=None):
     """Extractive fallback: exact source sentences only, no evaluator instructions.
 
     Selection is deterministic and bounded; it does not claim independent truth.
@@ -157,7 +157,12 @@ def grounded_summary(text, *, legacy_l1=False):
     if suspect:
         return {'summary':'Report contains evaluator-directed text. Automated summary withheld pending review.','key_points':['Original report retained for teacher review.']}
     candidates=[];seen=set()
-    for _,_,part,section in section_chunks(text):
+    if layout_sections:
+        from projectiq_documents.profile import section_chunks as layout_chunks
+        chunks=layout_chunks(text,heading_lines=heading_lines)
+    else:
+        chunks=section_chunks(text)
+    for _,_,part,section in chunks:
         body=part.strip();h=section.strip()
         if h and body.startswith(h):body=body[len(h):].strip()
         for s in re.split(r'(?<=[.!?])\s+|\n\s*\n',body):

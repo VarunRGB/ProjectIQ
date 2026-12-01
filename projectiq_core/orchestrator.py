@@ -167,6 +167,9 @@ def snapshot_evaluation(source: Path, destination: Path):
     (destination/'input').mkdir()
     (destination/'native').mkdir()
     write_new(destination/report_rel, report)
+    from projectiq_documents.profile import MARKER, MARKER_BYTES, modern_collection
+    if modern_collection(root):
+        write_new(destination/MARKER,MARKER_BYTES)
     for name, result in ev.agents.items():
         if result.native is None:
             continue
