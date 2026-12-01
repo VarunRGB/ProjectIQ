@@ -167,6 +167,17 @@ def prepare(bundle, rubric, *, criterion_ids=None, existing=None, max_chars=1800
             deferred[c.id]=_defer(c.id,'Distinct required source coverage unavailable; no model judgment attempted.')
             diagnostics[c.id]={'code':'PRECHECK_COVERAGE_UNAVAILABLE','eligible_count':len(allowed)}
             continue
+        from ..c2_profile import enabled
+        if is_research(c) and enabled(bundle,'C2B'):
+            rf=hardening.research_facts(bundle) or {}
+            positive=[aliases[eid] for eid in rf.get('positive_verified_ids',[]) if eid in aliases and eid in selected[c.id]]
+            conflicts=[aliases[eid] for eid in rf.get('mismatch_ids',[]) if eid in aliases and eid in selected[c.id]]
+            slots=request[-1]['evidence_slots']
+            if positive and 'RESEARCH_RECORD' in slots and not any(k.startswith('ADDITIONAL_') for k in slots) and len(slots)<19:
+                slots['RESEARCH_RECORD']=positive
+                if conflicts:
+                    slots['RESEARCH_CONFLICT']=conflicts
+                    request[-1]['description']+=' Assess verified linked source use and actual literature discussion. Explicitly cite and disclose the metadata conflict; unresolved sources cannot count as verified. Background support is not proof of adoption. Review is provisional.'
         if hardening.active(bundle) and focus(c)=='FUNCTIONAL':
             groups=defaultdict(list)
             for alias,e in zip(candidate_aliases,best):
@@ -292,7 +303,7 @@ _RECOVERABLE=frozenset({'MISSING_MODEL_DECISION','DUPLICATE_MODEL_DECISION','EVI
     'DUPLICATE_EVIDENCE_REFERENCE','MISSING_RUBRIC_LEVEL','UNKNOWN_RUBRIC_LEVEL','SCORE_REQUIRES_EVIDENCE',
     'INVALID_DEFER_SHAPE','INVALID_DECISION_CONTRACT','EVIDENCE_COVERAGE_NOT_MET','DUPLICATE_SOURCE_COVERAGE',
     'STRUCTURED_FEEDBACK_REQUIRED','MINOR_FINDINGS_ONLY','UNSUPPORTED_OBSERVED_FAILURE','UNSUPPORTED_QUOTATION',
-    'UNSUPPORTED_RUNTIME_EXPLOIT_CLAIM','EMPTY_STRUCTURED_FEEDBACK','AMBIGUOUS_RUNTIME_EVIDENCE','RESEARCH_REFERENCE_EVIDENCE_REQUIRED','RESEARCH_REPORT_EVIDENCE_IRRELEVANT','RESEARCH_FEEDBACK_OFF_TOPIC','DESIGN_CITATION_NOT_SUBSTANTIVE','TEST_PLAN_CITATION_REQUIRED','NEGATIVE_CHECK_CONTRADICTION','LIMITATION_CONTRADICTION','TEST_STRATEGY_CONTRADICTION','IMPLEMENTATION_QUALITY_CITATION_REQUIRED','RUNTIME_SCOPE_NOT_REPRESENTED','MATERIAL_RUNTIME_FAILURE_NOT_CITED','REQUIREMENTS_MAPPING_NOT_ESTABLISHED','VERIFIED_RELEVANT_SOURCE_CITATION_REQUIRED','LITERATURE_REVIEW_CONTRADICTION','UNSPECIFIED_REPLICATION_REQUIREMENT','SCOPE_PENALTY_NOT_IN_RUBRIC','UNSPECIFIED_MISSING_COMPONENTS'})
+    'UNSUPPORTED_RUNTIME_EXPLOIT_CLAIM','EMPTY_STRUCTURED_FEEDBACK','AMBIGUOUS_RUNTIME_EVIDENCE','RESEARCH_REFERENCE_EVIDENCE_REQUIRED','RESEARCH_REPORT_EVIDENCE_IRRELEVANT','RESEARCH_FEEDBACK_OFF_TOPIC','DESIGN_CITATION_NOT_SUBSTANTIVE','TEST_PLAN_CITATION_REQUIRED','NEGATIVE_CHECK_CONTRADICTION','LIMITATION_CONTRADICTION','TEST_STRATEGY_CONTRADICTION','IMPLEMENTATION_QUALITY_CITATION_REQUIRED','RUNTIME_SCOPE_NOT_REPRESENTED','MATERIAL_RUNTIME_FAILURE_NOT_CITED','REQUIREMENTS_MAPPING_NOT_ESTABLISHED','VERIFIED_RELEVANT_SOURCE_CITATION_REQUIRED','LITERATURE_REVIEW_CONTRADICTION','UNSPECIFIED_REPLICATION_REQUIREMENT','SCOPE_PENALTY_NOT_IN_RUBRIC','UNSPECIFIED_MISSING_COMPONENTS','RESEARCH_CONFLICT_CITATION_REQUIRED','RESEARCH_CONFLICT_DISCLOSURE_REQUIRED'})
 
 
 def recover_rejected(bundle,rubric,llm,decisions,log,*,max_chars=18000,seed=42,progress=lambda _:None):

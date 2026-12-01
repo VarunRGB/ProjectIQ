@@ -210,6 +210,23 @@ class AcademicPaperResolver:
                 return ranked[0]
         return None
 
+    def enrich_abstract(self, record: AcademicPaperMetadata) -> Optional[str]:
+        """One bounded, DOI-pinned lookup; never combine conflicting identities."""
+        doi=normalise_doi(record.doi)
+        if record.abstract or not doi:return record.abstract
+        try:
+            params={"api_key":self.openalex_api_key} if self.openalex_api_key else None
+            item=self._get_json(f"{OPENALEX_WORKS}/https://doi.org/{quote(doi,safe='/')}",params=params)
+            candidate=self._openalex_metadata(item)
+        except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
+            return None
+        from .metadata_repairs import author_match
+        if (normalise_doi(candidate.doi) or '').casefold()!=doi.casefold():return None
+        if title_similarity(record.title,candidate.title)<.90:return None
+        if record.year is not None and candidate.year is not None and record.year!=candidate.year:return None
+        if author_match(', '.join(record.authors),candidate.authors) is False:return None
+        return candidate.abstract
+
     def resolve(self, paper: PaperReference) -> Optional[AcademicPaperMetadata]:
         doi = normalise_doi(paper.doi)
         if doi:

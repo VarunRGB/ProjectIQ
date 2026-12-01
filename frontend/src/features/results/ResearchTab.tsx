@@ -57,10 +57,10 @@ export default function ResearchTab({ vm }: { vm: ViewModel }) {
         <section className="panel" style={{ marginTop: 0 }}>
           <h3>Relevance to the project</h3>
           <div className="row mt" style={{ gap: 18, flexWrap: 'nowrap' }}>
-            <Donut size={110} parts={Object.entries(rc).map(([k, v]) => ({ value: v as number, tone: (RTONE[k] ?? 'muted') as any, label: RESEARCH_RELEVANCE[k]?.label ?? k }))} center={String((rc.directly_relevant ?? 0) + (rc.methodologically_relevant ?? 0))} sub="relevant" />
+            <Donut size={110} parts={Object.entries(rc).map(([k, v]) => ({ value: v as number, tone: (RTONE[k] ?? 'muted') as any, label: RESEARCH_RELEVANCE[k]?.label ?? k }))} center={String((rc.directly_relevant ?? 0) + (rc.methodologically_relevant ?? 0))} sub="direct / methodological" />
             <Legend parts={Object.entries(rc).sort((a, b) => (RESEARCH_RELEVANCE[a[0]]?.rank ?? 9) - (RESEARCH_RELEVANCE[b[0]]?.rank ?? 9)).map(([k, v]) => ({ value: v as number, tone: (RTONE[k] ?? 'muted') as any, label: RESEARCH_RELEVANCE[k]?.label ?? humanize(k) }))} />
           </div>
-          <p className="tiny muted mt">Heuristic estimates. Relevance does not prove a source supports the specific claim it is cited for.</p>
+          <p className="tiny muted mt">Direct and methodological classifications only; partial relevance is not counted in the center. Citation role and claimed method use are separate from proof of claim support. See individual reference evidence.</p>
         </section>
         <section className="panel" style={{ marginTop: 0 }}>
           <h3>Publication age</h3>
@@ -96,9 +96,9 @@ export default function ResearchTab({ vm }: { vm: ViewModel }) {
                       </div>
                       <div className="stack small">
                         {ref.explanation && <p style={{ margin: 0 }}><span className="muted">Relevance reasoning: </span>{ref.explanation}</p>}
-                        <div>{ref.scores?.topical != null && <HBar label="Topic similarity" value={Math.round(ref.scores.topical * 100)} tone="info" display={`${Math.round(ref.scores.topical * 100)}%`} />}
-                          {ref.scores?.methodological != null && <HBar label="Method similarity" value={Math.round(ref.scores.methodological * 100)} tone="info" display={`${Math.round(ref.scores.methodological * 100)}%`} />}
-                          {ref.scores?.citation != null && <HBar label="Citation context" value={Math.round(ref.scores.citation * 100)} tone="info" display={`${Math.round(ref.scores.citation * 100)}%`} />}</div>
+                        <div>{ref.scores?.topical != null && <HBar label="Topic similarity" value={Math.round(ref.scores.topical * 100)} tone="info" display={ref.scores.topical.toFixed(3)} />}
+                          {ref.scores?.methodological != null && <HBar label="Method similarity" value={Math.round(ref.scores.methodological * 100)} tone="info" display={ref.scores.methodological.toFixed(3)} />}
+                          {ref.scores?.citation != null && <HBar label="Citation context" value={Math.round(ref.scores.citation * 100)} tone="info" display={ref.scores.citation.toFixed(3)} />}</div>
                         {ref.engineering && <Badge tone="good">Supports the engineering approach</Badge>}
                         {ref.attention && <Callout tone={ref.attention.priority === 'high' ? 'bad' : 'warn'} title={`${humanize(ref.attention.priority)} priority`}>{ref.attention.reasons.join('. ')}.</Callout>}
                         {ref.notes.map((n, i) => <p key={i} className="muted" style={{ margin: 0 }}>{n}</p>)}

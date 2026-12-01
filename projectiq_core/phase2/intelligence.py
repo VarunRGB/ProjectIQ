@@ -136,6 +136,13 @@ def select_candidates(bundle,c):
                     removed=best.pop();locators.remove((removed.artifact_sha256,removed.locator))
                 item=next((e for e in ranked if e.kind==kind),None)
                 if item:add(item)
+    from ..c2_profile import enabled
+    if f=='RESEARCH' and enabled(bundle,'C2B'):
+        from .hardening import research_facts
+        rf=research_facts(bundle) or {}
+        for ids in (rf.get('positive_verified_ids',[]),rf.get('mismatch_ids',[])):
+            pick=next((e for e in ranked if e.id in ids),None)
+            if pick:add(pick)
     for kind in required_kinds(c):
         if not any(e.kind==kind for e in best):
             item=next((e for e in ranked if e.kind==kind),None)

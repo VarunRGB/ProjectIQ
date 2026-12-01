@@ -32,3 +32,8 @@ class PaperRelevance:
     method_evidence_traces: List[str] = field(default_factory=list)
     same_research_task_family: bool = False
     evidence_reliability: str = "unverified_reference"
+    citation_role: str = "unresolved"
+    role_support: bool = False
+    role_task_terms: List[str] = field(default_factory=list)
+    reported_method_use: List[str] = field(default_factory=list)
+    role_limitation: str = ""

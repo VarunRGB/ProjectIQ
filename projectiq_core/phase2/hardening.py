@@ -68,7 +68,9 @@ def research_facts(bundle):
     if not record:return None
     p=record.data.get('phase_1',{})
     refs=[e for e in bundle.items if e.eligible_for_review and reference_item(e)]
-    return {'entries':p.get('reference_entries'), 'linked':p.get('matched_reference_entries'), 'literature_review':p.get('literature_review_found'), 'citation_mentions':p.get('document_citation_mentions'), 'verification':dict(Counter(str(e.data.get('verification_status','not_checked')) for e in refs)), 'relevance':dict(Counter(str(e.data.get('relevance_classification','insufficient_evidence')) for e in refs)), 'positive_verified_ids':[e.id for e in refs if e.data.get('verification_status')=='verified' and (e.data.get('relevance_classification') in _POSITIVE_RELEVANCE or (e.data.get('relevance_classification')=='partially_relevant' and e.data.get('supporting_engineering_connection') is True and e.data.get('citation_context_linked') is True)) and e.data.get('citation_context_linked',True) is not False], 'mismatch_ids':[e.id for e in refs if e.data.get('verification_status')=='metadata_mismatch'], 'reference_ids':[e.id for e in refs], 'assessment_id':record.id}
+    from ..c2_profile import enabled
+    role_aware=enabled(bundle,'C2B')
+    return {'entries':p.get('reference_entries'), 'linked':p.get('matched_reference_entries'), 'literature_review':p.get('literature_review_found'), 'citation_mentions':p.get('document_citation_mentions'), 'verification':dict(Counter(str(e.data.get('verification_status','not_checked')) for e in refs)), 'relevance':dict(Counter(str(e.data.get('relevance_classification','insufficient_evidence')) for e in refs)), 'positive_verified_ids':[e.id for e in refs if e.data.get('verification_status')=='verified' and (e.data.get('relevance_classification') in _POSITIVE_RELEVANCE or (role_aware and e.data.get('role_support') is True and e.data.get('citation_context_linked') is True and e.data.get('citation_role') in ('background_context','methodological_context','direct_research')) or (e.data.get('relevance_classification')=='partially_relevant' and e.data.get('supporting_engineering_connection') is True and e.data.get('citation_context_linked') is True)) and e.data.get('citation_context_linked',True) is not False], 'mismatch_ids':[e.id for e in refs if e.data.get('verification_status')=='metadata_mismatch'], 'reference_ids':[e.id for e in refs], 'assessment_id':record.id}
 
 def prerequisite(bundle,c):
     """A conservative no-inference gate for automatic judgments only."""
@@ -86,7 +88,8 @@ def prerequisite(bundle,c):
     if is_research(c):
         if research_state(bundle)!=PRESENT:return None # existing absence/inconclusive policy
         r=research_facts(bundle)
-        if not r or not r['positive_verified_ids'] or not r['linked'] or r['mismatch_ids']:
+        from ..c2_profile import enabled
+        if not r or not r['positive_verified_ids'] or not r['linked'] or (r['mismatch_ids'] and not enabled(bundle,'C2B')):
             return 'RESEARCH_IDENTITY_RELEVANCE_OR_LINKAGE_REQUIRES_REVIEW'
     elif f=='TEST_STRATEGY' and not facts['test_scenarios']:
         return 'DOCUMENTED_TEST_SCENARIOS_NOT_ESTABLISHED'
@@ -140,6 +143,10 @@ def validate(bundle,c,level,refs,rationale,feedback):
     if is_research(c):
         r=research_facts(bundle)
         if level.fraction>0 and not ids.intersection(r['positive_verified_ids']):raise ValueError('VERIFIED_RELEVANT_SOURCE_CITATION_REQUIRED')
+        from ..c2_profile import enabled
+        if enabled(bundle,'C2B') and r['mismatch_ids']:
+            if not ids.intersection(r['mismatch_ids']):raise ValueError('RESEARCH_CONFLICT_CITATION_REQUIRED')
+            if not re.search(r'\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b[^.!?]{0,80}\b(?:conflict\w*|mismatch\w*|differ\w*|incorrect|discrepanc\w*)\b|\b(?:conflict\w*|mismatch\w*|incorrect|discrepanc\w*)\b[^.!?]{0,80}\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b',prose,re.I):raise ValueError('RESEARCH_CONFLICT_DISCLOSURE_REQUIRED')
         if r['literature_review'] and re.search(r'\b(?:no|lacks?|missing|without)\s+(?:a\s+)?literature review\b|literature review (?:is )?absent',prose,re.I):raise ValueError('LITERATURE_REVIEW_CONTRADICTION')
         if re.search(r'\b(?:must|should|required to)\s+(?:replicate|reproduce)\b',prose,re.I) and 'replicat' not in c.description.lower() and 'reproduc' not in c.description.lower():raise ValueError('UNSPECIFIED_REPLICATION_REQUIREMENT')
     if c.id=='problem_scope' and re.search(r'\b(?:not a production|only a prototype|merely a prototype)\b',prose,re.I) and 'production' not in c.description.lower():raise ValueError('SCOPE_PENALTY_NOT_IN_RUBRIC')

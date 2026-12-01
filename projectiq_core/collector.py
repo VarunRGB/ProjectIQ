@@ -94,6 +94,8 @@ def collect(*, submission: Submission, report_bytes: bytes, out: Path, mode: str
     write_new(report,report_bytes)
     from projectiq_documents.profile import MARKER, MARKER_BYTES
     write_new(out/MARKER,MARKER_BYTES)
+    from .c2_profile import MARKER as UPGRADE_MARKER, marker_bytes
+    write_new(out/UPGRADE_MARKER,marker_bytes('C2B'))
     
     from .ieee_integration import run_ieee_check
 

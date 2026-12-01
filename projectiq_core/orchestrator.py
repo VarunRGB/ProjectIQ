@@ -170,6 +170,9 @@ def snapshot_evaluation(source: Path, destination: Path):
     from projectiq_documents.profile import MARKER, MARKER_BYTES, modern_collection
     if modern_collection(root):
         write_new(destination/MARKER,MARKER_BYTES)
+    from .c2_profile import MARKER as UPGRADE_MARKER, marker_bytes, read_upgrade
+    upgrade=read_upgrade(root)
+    if upgrade:write_new(destination/UPGRADE_MARKER,marker_bytes(upgrade))
     for name, result in ev.agents.items():
         if result.native is None:
             continue

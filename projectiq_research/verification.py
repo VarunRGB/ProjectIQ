@@ -134,6 +134,7 @@ def _build_result(paper: PaperReference, metadata: Optional[AcademicPaperMetadat
 
 def verify_papers(papers: List[PaperReference], resolver: Optional[AcademicPaperResolver] = None) -> List[PaperVerification]:
     """Verify academic metadata per reference; isolate request failures."""
+    enrich = resolver is None
     resolver = resolver or AcademicPaperResolver()
     results = []
     for paper in papers:
@@ -160,7 +161,16 @@ def verify_papers(papers: List[PaperReference], resolver: Optional[AcademicPaper
             ))
             continue
         try:
-            results.append(_build_result(paper, resolver.resolve(paper)))
+            metadata=resolver.resolve(paper)
+            result=_build_result(paper,metadata)
+            # Metadata recovery cannot turn an unresolved citation into verified.
+            if enrich and result.status=='verified' and metadata and not result.verified_abstract and callable(getattr(resolver,'enrich_abstract',None)):
+                abstract=resolver.enrich_abstract(metadata)
+                if abstract:
+                    result.verified_abstract=abstract
+                    result.notes.append('Abstract enriched from OpenAlex using the same DOI and corroborating metadata.')
+                else:result.notes.append('No identity-corroborated abstract available from enrichment.')
+            results.append(result)
         except RequestException as exc:
             results.append(PaperVerification(
                 submitted_title=paper.title, submitted_authors=paper.authors,

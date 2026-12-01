@@ -145,6 +145,8 @@ def build_evidence(evaluation_path: Path, *, acknowledge_imported=False, loader=
     from projectiq_documents.profile import modern_collection, section_chunks as layout_chunks, page_metadata
     from projectiq_documents.layout import VERSION as LAYOUT_VERSION
     modern=modern_collection(root)
+    from ..c2_profile import read_upgrade
+    upgrade=read_upgrade(root)
     text='';extracted_hash=None;extraction='UNAVAILABLE';suspect=[];layout=None
     try:
         if loader is None and modern and report.suffix.lower()=='.pdf':
@@ -174,6 +176,7 @@ def build_evidence(evaluation_path: Path, *, acknowledge_imported=False, loader=
     except Exception:
         notes.append('Report text extraction unavailable; report-dependent grading coverage may be incomplete.')
     if modern:observations['document_extraction_profile']=LAYOUT_VERSION
+    if upgrade:observations['assessment_upgrade']=upgrade
     if not legacy_l:
         observations['evaluation_policy']={'version':'L1' if legacy_l1 else VERSION,'suspect_spans':suspect,'automatic_judgment':'REVIEW_REQUIRED' if suspect else 'EVIDENCE_CONSTRAINED'}
         if suspect:notes.append('Evaluator-directed report content detected; automated qualitative judgments withheld. This is not a misconduct conclusion.')
@@ -248,7 +251,7 @@ def build_evidence(evaluation_path: Path, *, acknowledge_imported=False, loader=
         for i,row in enumerate(rows(r.get('reference_overview'))[:MAX_ROWS]):
             if not isinstance(row,dict):continue
             native_add('research','RESEARCH_RECORD','Reference '+str(i+1)+': '+clip(row.get('title'),160),canonical(row).decode()[:1500],f'/research_report/reference_overview/{i}',True,
-                ['Native metadata and heuristic relevance; not proof of citation-to-claim support.'],{'record_type':'reference','reference_number':i+1,**{k:row[k] for k in ('verification_status','relevance_classification','confidence','publication_year','year_source','age_band','cited_in_literature_review',*(() if legacy_l else ('supporting_engineering_connection','citation_context_linked'))) if k in row}})
+                ['Native metadata and heuristic relevance; not proof of citation-to-claim support.'],{'record_type':'reference','reference_number':i+1,**{k:row[k] for k in ('verification_status','relevance_classification','confidence','publication_year','year_source','age_band','cited_in_literature_review',*(() if legacy_l else ('supporting_engineering_connection','citation_context_linked',*(('citation_role','role_support','role_task_terms','reported_method_use') if upgrade else ())))) if k in row}})
     if 'executioner' in raws:
         raw=raws['executioner'];p=obj(raw.get('project_intelligence'));quality=obj(raw.get('code_quality'));matrix=obj(raw.get('test_case_matrix'));source=obj(raw.get('source'));commit=source.get('commit_sha')
         hold=raw.get('status')=='SECURITY_HOLD' or raw.get('effective_mode') not in ('REVIEWED','RESUME') or not isinstance(commit,str) or not re.fullmatch(r'[0-9a-f]{40}',commit)
