@@ -50,16 +50,8 @@ def title_similarity(left: Optional[str], right: Optional[str]) -> float:
 
 
 def _surname_tokens(value: str) -> set[str]:
-    # Name matching remains conservative: a matching surname is corroboration,
-    # but a missing surname match is not by itself grounds to reject a paper.
-    result = set()
-    for part in re.split(r",|\band\b|&", value, flags=re.I):
-        words = normalise_title(part).split()
-        if words:
-            result.add(words[-1])
-            if len(words) > 1 and len(words[0]) > 2:
-                result.add(words[0])  # Lastname, Firstname citation layouts
-    return result
+    from .metadata_repairs import surnames
+    return surnames(value)
 
 
 def _candidate_author_match(paper: PaperReference, candidate: AcademicPaperMetadata) -> bool:
@@ -218,6 +210,23 @@ class AcademicPaperResolver:
                 return ranked[0]
         return None
 
+    def enrich_abstract(self, record: AcademicPaperMetadata) -> Optional[str]:
+        """One bounded, DOI-pinned lookup; never combine conflicting identities."""
+        doi=normalise_doi(record.doi)
+        if record.abstract or not doi:return record.abstract
+        try:
+            params={"api_key":self.openalex_api_key} if self.openalex_api_key else None
+            item=self._get_json(f"{OPENALEX_WORKS}/https://doi.org/{quote(doi,safe='/')}",params=params)
+            candidate=self._openalex_metadata(item)
+        except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
+            return None
+        from .metadata_repairs import author_match
+        if (normalise_doi(candidate.doi) or '').casefold()!=doi.casefold():return None
+        if title_similarity(record.title,candidate.title)<.90:return None
+        if record.year is not None and candidate.year is not None and record.year!=candidate.year:return None
+        if author_match(', '.join(record.authors),candidate.authors) is False:return None
+        return candidate.abstract
+
     def resolve(self, paper: PaperReference) -> Optional[AcademicPaperMetadata]:
         doi = normalise_doi(paper.doi)
         if doi:
@@ -230,4 +239,17 @@ class AcademicPaperResolver:
                 pass
             except (ValueError, KeyError, TypeError):
                 pass
+        if not doi:
+            from .metadata_repairs import arxiv_identifier
+            identifier=arxiv_identifier(paper.raw)
+            if identifier:
+                try:
+                    expected='10.48550/arxiv.'+identifier
+                    item=self._get_json(f"{OPENALEX_WORKS}/https://doi.org/{expected}",
+                        params={"api_key":self.openalex_api_key} if self.openalex_api_key else None)
+                    record=self._openalex_metadata(item)
+                    if normalise_doi(record.doi) and record.doi.casefold()==expected:
+                        return record
+                except (requests.RequestException,ValueError,KeyError,TypeError,AttributeError):
+                    pass
         return self._openalex_by_title(paper.title or "", paper=paper)

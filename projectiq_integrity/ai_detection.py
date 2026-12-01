@@ -286,8 +286,8 @@ def to_signal(detection: dict, location_prefix: str, settings: IntegritySettings
 # --------------------------------------------------------------------------- #
 # AI check on one document, without reference papers
 # --------------------------------------------------------------------------- #
-NO_REFERENCES_NOTE = ("No reference papers were given, so copied or quoted text could not be removed "
-                      "first: every body sentence was scored, including text taken from other sources.")
+NO_REFERENCES_NOTE = ("No reference papers were given; copied text cannot be excluded by comparison. "
+                      "Balanced quotations were excluded; remaining authorship is unverified.")
 
 
 def check_document_ai(document: Path, scorer: Optional[PassageScorer] = None,
@@ -301,7 +301,9 @@ def check_document_ai(document: Path, scorer: Optional[PassageScorer] = None,
     from .documents import load_document, location_label
 
     doc = load_document(Path(document))
-    sentences = [(s.index, location_label(doc, s), s.text) for s in doc.body_sentences()]
+    from .ria.overlap_analyzer import comparison_texts
+    clean=comparison_texts(doc)
+    sentences = [(s.index, location_label(doc, s), clean[s.index][0]) for s in doc.body_sentences() if clean[s.index][0].strip()]
     detection, passages = estimate(sentences, scorer=scorer, settings=settings)
     detection["limitations"] = detection["limitations"] + [NO_REFERENCES_NOTE]
     if detection.get("interpretation"):      # nothing was removed, so it covers the whole document

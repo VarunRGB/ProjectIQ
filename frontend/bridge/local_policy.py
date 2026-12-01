@@ -137,12 +137,12 @@ def final_states(result):
         status = agents[name].get('status') if isinstance(agents[name], dict) else None
         if status not in STATES:
             raise ValueError('INVALID_UNIFIED_AGENT_STATUS')
-        states[name] = STATES[status]
+        states[name] = 'failed' if agents[name].get('evidence_check')=='RECEIPT_OR_CONTRACT_MISMATCH' else STATES[status]
     fmt = (result.get('ieee_format') or {}).get('status')
     states['format'] = {'COMPLETED':'done','REVIEW_REQUIRED':'partial','FAILED':'failed'}.get(fmt,'skipped')
     if result['rubric_exit_code'] != 0:
         states['rubric'] = 'failed'
-    elif result['workflow_status'] == 'INCOMPLETE_ASSESSMENT':
+    elif result['workflow_status'] == 'INCOMPLETE_ASSESSMENT' or result['assessment'].get('unresolved_criterion_ids'):
         states['rubric'] = 'partial'
     else:
         states['rubric'] = 'done'

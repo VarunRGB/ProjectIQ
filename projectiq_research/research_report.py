@@ -98,6 +98,10 @@ def build_research_report(extraction: ResearchExtraction, summary: RecencySummar
             "age_band": getattr(recency, "age_band", "unknown"),
             "cited_in_literature_review": getattr(recency, "literature_review_cited", False),
             "citation_context_linked": bool(getattr(r,"citation_lines",[])),
+            "citation_role": getattr(r,"citation_role","unresolved"),
+            "role_support": getattr(r,"role_support",False),
+            "role_task_terms": getattr(r,"role_task_terms",[]),
+            "reported_method_use": getattr(r,"reported_method_use",[]),
             "supporting_engineering_connection": bool(getattr(r,"explanation","").startswith("Verified source and citation-independent report methodology share")),
         })
         reasons = []

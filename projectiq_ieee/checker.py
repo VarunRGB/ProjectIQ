@@ -377,6 +377,17 @@ def analyze_pdf(source: Union[str, Path, bytes, bytearray], filename: Optional[s
             "Add an 'Index Terms—' line with relevant terms.", 1)
 
         headings = [l for l in lines if _SECTION_RE.match(l.text)]
+        # Geometry parser reconstructs split small-cap headings. Only actual
+        # numbered, recognized major headings count; typography stays original.
+        try:
+            from projectiq_documents.layout import extract_pdf, major_name
+            from types import SimpleNamespace
+            layout=extract_pdf(source if not isinstance(source,(bytes,bytearray)) else bytes(source))
+            recovered=[SimpleNamespace(page=row.page,text=row.text) for row in layout.lines
+                if row.heading and _SECTION_RE.fullmatch(row.text) and major_name(row.text) not in (None,'references','bibliography','works cited')]
+            if len(recovered)>len(headings):headings=recovered
+        except (ValueError,RuntimeError,TypeError,OSError):
+            pass  # Original geometry-based result remains usable; no fabricated pass.
         intro = next((l for l in headings if "introduction" in l.text.lower()), None)
         add("Section structure", "Numbered main sections", 6 if len(headings) >= 3 else (3 if len(headings) >= 2 else 0), 6,
             f"{len(headings)} numbered section heading(s) detected.",

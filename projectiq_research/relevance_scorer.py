@@ -789,7 +789,18 @@ def assess_relevance(
         if sections:
             notes.append("Citation sections: " + ", ".join(dict.fromkeys(sections)))
 
+        from .source_roles import citation_role
+        role=citation_role(status=status,title=title,abstract=abstract,contexts=contexts,
+            independent=evidence.independent_methodology_passages,method_sentences=evidence.method_sentences,
+            classification=label,raw=paper.raw)
+        from .c3_roles import refine_role
+        role=refine_role(role,status=status,title=title,abstract=abstract,contexts=contexts,
+            claims=evidence.citation_claims.get(index,[]),independent=evidence.independent_methodology_passages,
+            method_sentences=evidence.method_sentences,classification=label)
+        if role['citation_role']!='unresolved':notes.append('Citation role: '+role['citation_role'].replace('_',' ')+'. '+role['role_limitation'])
+        if role['reported_method_use']:notes.append('Reported named-method use (not independently executed): '+ ' | '.join(role['reported_method_use']))
         results.append(PaperRelevance(
+            **role,
             reference_index=index, paper_title=title or None,
             verification_status=status, classification=label, confidence=confidence,
             topical_similarity=round(topical, 4) if topical is not None else None,

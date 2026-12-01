@@ -324,16 +324,8 @@ def _extract_urls(raw: str) -> List[str]:
 
 
 def _extract_year(raw: str) -> Optional[int]:
-    text = _normalise_entry(raw)
-    paren = _PAREN_YEAR_RE.search(text)
-    if paren:
-        return int(paren.group(1))
-    # Exclude DOI and hyperlinks before finding a publication year. Otherwise
-    # an identifier like 10.1109/...2017... may be mistaken for the year.
-    cleaned = _DOI_RE.sub(" ", text)
-    cleaned = _URL_RE.sub(" ", cleaned)
-    match = _YEAR_RE.search(cleaned)
-    return int(match.group(1)) if match else None
+    from .metadata_repairs import publication_year
+    return publication_year(_normalise_entry(raw))
 
 
 def _is_plausible_title(value: str) -> bool:
@@ -437,6 +429,11 @@ def extract_references(
             doi_url = f"https://doi.org/{doi}"
             if doi_url not in urls:
                 urls.append(doi_url)
+        from .metadata_repairs import arxiv_identifier, deduplicate_urls
+        identifier=arxiv_identifier(raw)
+        if identifier and not any(identifier in u and 'arxiv.org/' in u for u in urls):
+            urls.append('https://arxiv.org/abs/'+identifier)
+        urls=deduplicate_urls(urls,_extract_urls(raw),raw)
         year = _extract_year(raw)
         title = _extract_title(raw)
         authors = _extract_authors(raw)

@@ -92,10 +92,17 @@ def collect(*, submission: Submission, report_bytes: bytes, out: Path, mode: str
     native=out/'native';native.mkdir()
     snapshot=out/'input';snapshot.mkdir();report=snapshot/submission.report_name
     write_new(report,report_bytes)
+    from projectiq_documents.profile import MARKER, MARKER_BYTES
+    write_new(out/MARKER,MARKER_BYTES)
+    from .c2_profile import MARKER as UPGRADE_MARKER, marker_bytes
+    write_new(out/UPGRADE_MARKER,marker_bytes('C3D'))
     
     from .ieee_integration import run_ieee_check
 
-    ieee_result = run_ieee_check(report)
+    from .def_telemetry import stage, write_telemetry
+    stage_timings={}
+    with stage(stage_timings,'format'):
+        ieee_result = run_ieee_check(report)
 
     write_new(
         out / "ieee_format.json",
@@ -109,24 +116,25 @@ def collect(*, submission: Submission, report_bytes: bytes, out: Path, mode: str
         if agent not in sources:
             results[agent]=skipped(agent,note='Agent not requested or required input unavailable.')
             continue
-        receipt=None
-        try:
-            raw=sources[agent](report,out)
-            validate_identity(agent,raw,submission,imported=mode=='IMPORTED')
-            data=json_bytes(raw)
-            if len(data)>MAX_JSON: raise ValueError('NATIVE_RESULT_SIZE_LIMIT')
-            path=native/f'{agent}.json';write_new(path,data)
-            receipt=Receipt(path=f'native/{agent}.json',sha256=sha256(data).hexdigest(),origin=mode)
-            result=normalize(agent,raw,receipt)
-            results[agent]=result
-        except KeyboardInterrupt:
-            cancelled=True
-            results[agent]=skipped(agent,'FAILED','CANCELLED','Agent interrupted; completed native receipts remain available.',receipt)
-            break
-        except Exception as exc:
-            # No arbitrary exception text in teacher-facing JSON.
-            code=str(exc) if isinstance(exc,AdapterError) and re.fullmatch('[A-Z0-9_]{1,80}',str(exc)) else type(exc).__name__
-            results[agent]=skipped(agent,'FAILED',code,'Agent result unavailable or incompatible; inspect locally.',receipt)
+        with stage(stage_timings,agent):
+            receipt=None
+            try:
+                raw=sources[agent](report,out)
+                validate_identity(agent,raw,submission,imported=mode=='IMPORTED')
+                data=json_bytes(raw)
+                if len(data)>MAX_JSON: raise ValueError('NATIVE_RESULT_SIZE_LIMIT')
+                path=native/f'{agent}.json';write_new(path,data)
+                receipt=Receipt(path=f'native/{agent}.json',sha256=sha256(data).hexdigest(),origin=mode)
+                result=normalize(agent,raw,receipt)
+                results[agent]=result
+            except KeyboardInterrupt:
+                cancelled=True
+                results[agent]=skipped(agent,'FAILED','CANCELLED','Agent interrupted; completed native receipts remain available.',receipt)
+                break
+            except Exception as exc:
+                # No arbitrary exception text in teacher-facing JSON.
+                code=str(exc) if isinstance(exc,AdapterError) and re.fullmatch('[A-Z0-9_]{1,80}',str(exc)) else type(exc).__name__
+                results[agent]=skipped(agent,'FAILED',code,'Agent result unavailable or incompatible; inspect locally.',receipt)
         progress(f'{agent}: {results[agent].status}')
     if cancelled:
         for agent in AGENTS:
@@ -136,6 +144,10 @@ def collect(*, submission: Submission, report_bytes: bytes, out: Path, mode: str
     if mode=='IMPORTED': limitations.append('Imported results are operator-associated by filename/repository; report bytes at their original execution are not independently established.')
     result=Evaluation(submission=submission,created_utc=datetime.now(timezone.utc).isoformat(),mode=mode,agents=results,limitations=limitations)
     write_new(out/'evaluation.json',json_bytes(result.model_dump(mode='json')))
+    write_telemetry(out/'stage_timings.json',{'schema_version':'DEF.1','mode':mode,
+        'neural_isolation':mode=='LIVE' and os.getenv('PROJECTIQ_ISOLATE_NEURAL','0')=='1',
+        'stages':stage_timings,'agent_statuses':{a:v.status for a,v in results.items()},
+        'scope':'Monotonic stage wall time; sampled process-tree RSS (shared pages may be counted twice); system memory includes external services.'})
     if cancelled:
         write_new(out/'collection_cancelled.json',json_bytes({'state':'CANCELLED','completed_receipts':[a for a,v in results.items() if v.status not in ('NOT_RUN','FAILED')],'recovery':'Use saved evaluation in a new output directory; unavailable agents require explicit recollection.'}))
         raise KeyboardInterrupt
@@ -163,7 +175,7 @@ def live_sources(submission, *, references: Path|None=None, agents=AGENTS, rubri
             print('summarizer: grounded extractive summary (no legacy judge or model request)',flush=True)
             write_new(out/'ollama_release.json',json_bytes({'status':'NOT_USED'}))
             return {'result_kind':'SUMMARY_ONLY','name':report.name,'model':'grounded-extractive-L1',
-                    'summary':grounded_summary(text),'word_count':len(text.split()),'chunks':1,
+                    'summary':grounded_summary(text,layout_sections=True,summary_upgrade=True),'word_count':len(text.split()),'chunks':1,
                     'elapsed_s':round(perf_counter()-start,4),'collector_resource_lifecycle':{'ollama_release':'NOT_USED'}}
         from projectiq_summarizer.config import Settings
         from projectiq_summarizer.llm import OllamaClient
@@ -192,17 +204,17 @@ def live_sources(submission, *, references: Path|None=None, agents=AGENTS, rubri
         # Collector annotation, not an LLM-generated finding.
         return {**raw,'collector_resource_lifecycle':{'ollama_release':release}}
     def integrity(report,out):
-        from projectiq_integrity.document_check import check_document
+        from .def_worker import run_neural
         # No bibliography PDFs are required for AI-writing checks. Use a private,
         # empty corpus directory so the native agent can still analyze the report.
         corpus = references
         if corpus is None:
             corpus = out / 'empty_reference_corpus'
             corpus.mkdir(exist_ok=False)
-        return check_document(report,corpus).to_dict()
+        return run_neural('integrity',report,corpus=corpus)
     def research(report,out):
-        from projectiq_research.agent import analyze_research_document
-        return analyze_research_document(report,verify=verify_research).to_dict()
+        from .def_worker import run_neural
+        return run_neural('research',report,verify=verify_research)
     def executioner(report,out):
         if demo is not None:
             from projectiq_executioner.phase9b.unified import evaluate_project

@@ -14,16 +14,8 @@ REVIEW_TITLE_THRESHOLD = 0.72
 
 
 def _author_match(submitted: Optional[str], verified: List[str]) -> Optional[bool]:
-    if not submitted or not verified:
-        return None
-    def norm(s):
-        s = unicodedata.normalize("NFKD", s.casefold())
-        return "".join(c for c in s if not unicodedata.combining(c))
-    submitted_parts = re.split(r",|\band\b|&", norm(submitted))
-    submitted_names = {p.strip().split()[-1] for p in submitted_parts if p.strip()}
-    verified_names = {norm(x).strip().split()[-1] for x in verified if x.strip()}
-    # This is a signal, not conclusive author identity proof.
-    return bool(submitted_names & verified_names) if submitted_names and verified_names else None
+    from .metadata_repairs import author_match
+    return author_match(submitted, verified)
 
 
 def _title_contained(submitted: Optional[str], found: Optional[str]) -> bool:
@@ -82,7 +74,25 @@ def _build_result(paper: PaperReference, metadata: Optional[AcademicPaperMetadat
     corroborated_approximate = (score >= REVIEW_TITLE_THRESHOLD
                                and (author_match is True or year_match is True))
 
-    if doi_match and title_match is False and not contaminated_title:
+    from .metadata_repairs import doi_conflict, arxiv_identifier
+    submitted_arxiv=arxiv_identifier(paper.raw) if not submitted_doi else None
+    resolved_arxiv=arxiv_identifier(metadata.landing_page_url or '')
+    if (metadata.doi or '').lower().startswith('10.48550/arxiv.'):
+        resolved_arxiv=metadata.doi.lower().split('arxiv.',1)[1]
+    if submitted_arxiv and resolved_arxiv and submitted_arxiv!=resolved_arxiv:
+        status="metadata_mismatch"
+        notes.append("Submitted arXiv identifier differs from resolved identifier.")
+    elif submitted_arxiv and not resolved_arxiv and title_identity and author_match is not False:
+        status="needs_review"
+        notes.append("Likely publication match; submitted preprint identifier was not independently corroborated.")
+    elif doi_conflict(submitted_doi, normalise_doi(metadata.doi)) and (
+            (title_identity and author_match is not False)
+            or (score >= REVIEW_TITLE_THRESHOLD and author_match is True and year_match is True)):
+        # A corroborated approximate title match (e.g. an omitted subtitle)
+        # still cannot verify a different submitted identifier.
+        status = "metadata_mismatch"
+        notes.append(f"Submitted DOI differs from the likely intended publication DOI: {submitted_doi} vs {metadata.doi}. Review citation/version; identity is not confirmed for the submitted identifier.")
+    elif doi_match and title_match is False and not contaminated_title:
         # Exact DOI is a strong identifier, but conflicting bibliographic
         # fields require human review, not an automated identity assertion.
         status = "metadata_mismatch"
@@ -124,9 +134,25 @@ def _build_result(paper: PaperReference, metadata: Optional[AcademicPaperMetadat
 
 def verify_papers(papers: List[PaperReference], resolver: Optional[AcademicPaperResolver] = None) -> List[PaperVerification]:
     """Verify academic metadata per reference; isolate request failures."""
+    enrich = resolver is None
     resolver = resolver or AcademicPaperResolver()
     results = []
     for paper in papers:
+        from urllib.parse import urlsplit
+        hosts=set()
+        for u in paper.urls:
+            if not isinstance(u,str) or not u.startswith(('https://','http://')):continue
+            try:hosts.add((urlsplit(u).hostname or '').lower().removeprefix('www.'))
+            except ValueError:continue
+        # Explicit, known technical-source hosts only. A paper with a DOI is
+        # still eligible for academic verification even if it links to code.
+        technical=bool(re.search(r'\b(?:dataset|documentation|docs|software|source code|repository|kaggle|geeksforgeeks|online)\b',paper.raw,re.I))
+        academic=bool(re.search(r'\b(?:arxiv|journal|conference|proceedings|proc\.|transactions|preprint)\b',paper.raw,re.I))
+        if not paper.doi and technical and not academic and hosts and hosts <= {'github.com','kaggle.com','geeksforgeeks.org','docs.ultralytics.com'}:
+            results.append(PaperVerification(submitted_title=paper.title,submitted_authors=paper.authors,
+                submitted_year=paper.year,submitted_doi=None,status='non_academic_source',
+                notes=['Technical resource or dataset: academic publication identity lookup not applicable. Source quality still requires contextual review.']))
+            continue
         if not paper.title and not paper.doi:
             results.append(PaperVerification(
                 submitted_title=paper.title, submitted_authors=paper.authors,
@@ -135,7 +161,16 @@ def verify_papers(papers: List[PaperReference], resolver: Optional[AcademicPaper
             ))
             continue
         try:
-            results.append(_build_result(paper, resolver.resolve(paper)))
+            metadata=resolver.resolve(paper)
+            result=_build_result(paper,metadata)
+            # Metadata recovery cannot turn an unresolved citation into verified.
+            if enrich and result.status=='verified' and metadata and not result.verified_abstract and callable(getattr(resolver,'enrich_abstract',None)):
+                abstract=resolver.enrich_abstract(metadata)
+                if abstract:
+                    result.verified_abstract=abstract
+                    result.notes.append('Abstract enriched from OpenAlex using the same DOI and corroborating metadata.')
+                else:result.notes.append('No identity-corroborated abstract available from enrichment.')
+            results.append(result)
         except RequestException as exc:
             results.append(PaperVerification(
                 submitted_title=paper.title, submitted_authors=paper.authors,

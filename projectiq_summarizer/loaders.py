@@ -2,7 +2,7 @@
 from pathlib import Path
 
 
-def load_text(path) -> str:
+def load_text_legacy(path) -> str:
     p = Path(path)
     ext = p.suffix.lower()
     if ext in (".txt", ".md", ""):
@@ -22,3 +22,10 @@ def load_text(path) -> str:
         d = docx.Document(str(p))
         return "\n\n".join(par.text for par in d.paragraphs if par.text.strip())
     raise ValueError(f"Unsupported file type '{ext}'. Use .txt, .md, .pdf or .docx")
+
+def load_text(path) -> str:
+    """Fresh document text; saved pre-stabilization bundles use load_text_legacy."""
+    if Path(path).suffix.lower()=='.pdf':
+        from projectiq_documents import extract_pdf
+        return extract_pdf(path).text
+    return load_text_legacy(path)

@@ -40,7 +40,7 @@ from .ria import models as ria_models
 from projectiq_research.citation_extractor import extract_citations  # one citation parser for ProjectIQ
 from .ria.citation_analyzer import strip_citations
 from .ria.config import DEFAULT_SETTINGS as RIA_DEFAULTS, Settings as RiaSettings
-from .ria.overlap_analyzer import analyze_overlap, lexical_overlap, ngram_jaccard, remove_quoted
+from .ria.overlap_analyzer import analyze_overlap, lexical_overlap, ngram_jaccard, remove_quoted, comparison_texts
 from .ria.pdf_extractor import Document
 from .ria.preprocessing import tokenize
 
@@ -140,13 +140,13 @@ def copy_overlap(a: str, b: str, n: int) -> Tuple[float, bool]:
     word is never verbatim."""
     fa, fb = copy_form(a), copy_form(b)
     words = lexical_overlap(fa, fb, n)
-    verbatim = ngram_jaccard(fa, fb, n) >= VERBATIM_JACCARD or spelling_only(fa.split(), fb.split())
+    verbatim = bool(fa and fb) and (fa == fb or spelling_only(fa.split(), fb.split()))
     return words, verbatim
 
 
 def spelling_only(ta: List[str], tb: List[str], max_changed: int = 2) -> bool:
     """True when two token lists differ only in up to max_changed misspelt words."""
-    if not ta or not tb or abs(len(ta) - len(tb)) > 0:
+    if not ta or not tb or len(ta) != len(tb):
         return False
     changed = 0
     for op, i1, i2, j1, j2 in SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes():
@@ -155,7 +155,7 @@ def spelling_only(ta: List[str], tb: List[str], max_changed: int = 2) -> bool:
         if op != "replace" or i2 - i1 != j2 - j1:
             return False
         for x, y in zip(ta[i1:i2], tb[j1:j2]):
-            if SequenceMatcher(None, x, y).ratio() < 0.85:
+            if any(c.isdigit() for c in x+y) or not x.isalpha() or not y.isalpha() or SequenceMatcher(None, x, y).ratio() < 0.85:
                 return False      # a different word, not a spelling of the same one
             changed += 1
     return changed <= max_changed
@@ -171,9 +171,12 @@ def _confirm_paraphrases(pairs: List[Tuple[str, str]], ria_settings: RiaSettings
             return [None] * len(pairs), f"{nli.backend} (not neural: paraphrases not confirmed)"
         fwd = nli.predict([a for a, _ in pairs], [b for _, b in pairs])
         bwd = nli.predict([b for _, b in pairs], [a for a, _ in pairs])
-        return [(f["entailment"], b["entailment"]) for f, b in zip(fwd, bwd)], nli.backend
-    except ria_models.ModelUnavailableError as exc:
-        return [None] * len(pairs), f"unavailable ({exc})"
+        if len(fwd)!=len(pairs) or len(bwd)!=len(pairs):raise ValueError('NLI_RESULT_COUNT')
+        verdicts=[(float(f["entailment"]),float(b["entailment"])) for f,b in zip(fwd,bwd)]
+        if any(not (0<=x<=1) for row in verdicts for x in row):raise ValueError('NLI_RESULT_RANGE')
+        return verdicts, nli.backend
+    except (ria_models.ModelUnavailableError,ValueError,RuntimeError,OSError,KeyError,TypeError) as exc:
+        return [None] * len(pairs), f"unavailable ({type(exc).__name__})"
 
 
 def match_sentences(doc: Document, references: Dict[str, Document], settings: IntegritySettings = DEFAULT,
@@ -185,10 +188,11 @@ def match_sentences(doc: Document, references: Dict[str, Document], settings: In
     positions = {name: {s.text: (k, s) for k, s in enumerate(source_sentences(d))} for name, d in references.items()}
     by_index = {s.index: s for s in doc.sentences}
 
+    cleaned_by_index=comparison_texts(doc)
     matches, to_confirm, secondary = [], [], []
     for r in results:
         sent = by_index.get(r.sentence_index)
-        cleaned, _ = remove_quoted(strip_citations(r.paper_text))
+        cleaned, _ = cleaned_by_index[r.sentence_index]
         words = len(tokenize(cleaned))
         lexical, verbatim = copy_overlap(cleaned, r.reference_text, ria_settings.ngram_n)
         pos, ref_sent = positions.get(r.reference_file, {}).get(r.reference_text, (-1, None))
@@ -311,10 +315,13 @@ def check_document(document: Path, references_dir: Path, settings: IntegritySett
     AI-style check on the sentences the student wrote themselves."""
     notes: List[str] = []
     doc = _rescue_front_matter(load_document(Path(document)), notes)
-    refs = load_folder(Path(references_dir))
+    ref_audit=[]
+    refs = load_folder(Path(references_dir),audit=ref_audit)
     if not refs:
         notes.append(f"No readable reference documents in {references_dir}.")
     matches, backends = match_sentences(doc, refs, settings, ria_settings)
+    backends['reference_coverage']='PARTIAL' if refs and ref_audit else 'COMPLETE_SUPPLIED' if refs else 'UNAVAILABLE'
+    if ref_audit:notes.append(f'{len(ref_audit)} supplied reference item(s) could not be compared; results cover the readable subset only.')
     total = sum(m.words for m in matches)
     copied = [m for m in matches if m.category in COPY_CATEGORIES]
     chunks = find_chunks(matches, settings)
@@ -337,9 +344,14 @@ def check_document(document: Path, references_dir: Path, settings: IntegritySett
     if check_ai:
         # Copied sentences are someone else's writing, so they are left out of the AI check.
         copied_idx = {m.index for m in copied}
-        own_sentences = [(s.index, location_label(doc, s), s.text) for s in doc.body_sentences()
-                         if s.index not in copied_idx]
+        clean=comparison_texts(doc)
+        own_sentences = [(s.index, location_label(doc, s), clean[s.index][0]) for s in doc.body_sentences()
+                         if s.index not in copied_idx and clean[s.index][0].strip()]
         detection, _ = ai_detection.estimate(own_sentences, scorer=ai_scorer, settings=settings)
+        detection['limitations'].append('Balanced quotations and known copied sentences were excluded; authorship of remaining text is not established.')
+        if not refs or ref_audit:
+            detection['limitations'].append('Reference comparison was absent or incomplete; copied text outside the available corpus may remain.')
+            if detection.get('interpretation'):detection['interpretation']=detection['interpretation'].replace("the student's own words","scored document words")
         if detection["status"] == "COMPLETED":
             ai_findings = [f.model_dump() for f in
                            build_findings(ai_detection.to_signal(detection, doc.source, settings))]

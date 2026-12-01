@@ -165,6 +165,11 @@ def assess(bundle: EvidenceBundle, rubric: Rubric, decisions: DecisionSet|None=N
             else:
                 points=None
                 if status!='EXCLUDED':missing.append(c.id);g['missing'].append(c.id)
+            from ..c2_profile import enabled
+            if enabled(bundle,'C3A') and is_research(c) and status!='EXCLUDED':
+                from ..c3_hybrid import conflict_notice
+                notice=conflict_notice(bundle)
+                if notice:flags.append(notice)
             result.append(CriterionResult(id=c.id,title=c.title,group=c.group,applicability=c.applicability,status=status,
                 configured_weight=c.weight,effective_weight_percent=round2(w*100/total_weight),max_points=round2(possible),
                 earned_points=round2(points) if points is not None else None,fraction=float(f) if f is not None else None,

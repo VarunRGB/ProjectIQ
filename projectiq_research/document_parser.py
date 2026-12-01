@@ -107,7 +107,7 @@ def _load_docx(path: Path) -> ParsedDocument:
     return ParsedDocument(str(path), text, _deduplicate_links(hyperlinks), heading_lines)
 
 
-def _load_pdf(path: Path) -> ParsedDocument:
+def _load_pdf_legacy(path: Path) -> ParsedDocument:
     try:
         from pypdf import PdfReader
     except ImportError as exc:  # pragma: no cover - dependency is in requirements.txt
@@ -141,6 +141,14 @@ def _load_pdf(path: Path) -> ParsedDocument:
     text = "\n\n".join(page_texts)
     hyperlinks.extend(_links_in_text(text))
     return ParsedDocument(str(path), text, _deduplicate_links(hyperlinks), heading_lines)
+
+
+def _load_pdf(path: Path) -> ParsedDocument:
+    from projectiq_documents import extract_pdf
+    doc=extract_pdf(path)
+    hyperlinks=[Hyperlink(link.url,link.url,link.line,f"pdf-page-{link.page}") for link in doc.links]
+    hyperlinks.extend(_links_in_text(doc.text))
+    return ParsedDocument(str(path),doc.text,_deduplicate_links(hyperlinks),doc.heading_lines,True)
 
 
 def load_document(path: str | Path) -> ParsedDocument:

@@ -72,7 +72,10 @@ def integrity(d, receipt):
     notes=['Similarity is overlap with supplied references, not a plagiarism verdict.',
            'AI indicators are advisory, not proof of authorship or grounds for automatic deductions.']
     if not comparable: notes.append('No usable reference comparison denominator; overlap withheld.')
-    return AgentResult(agent='integrity',status='PARTIAL' if not comparable or overlap is None or ai.status!='COMPLETED' else 'COMPLETED',native_status='SIMILARITY_REPORT_GENERATED',native=receipt,ai_detection=ai,
+    backends=d.get('backends')
+    partial_refs=isinstance(backends,dict) and backends.get('reference_coverage')=='PARTIAL'
+    if partial_refs:notes.append('Some supplied references were unreadable; overlap covers the readable subset only.')
+    return AgentResult(agent='integrity',status='PARTIAL' if not comparable or partial_refs or overlap is None or ai.status!='COMPLETED' else 'COMPLETED',native_status='SIMILARITY_REPORT_GENERATED',native=receipt,ai_detection=ai,
         metrics=[metric('reference_overlap','Reference overlap',overlap if comparable else None,'percent','Checked words; supplied references only',high=100),
                  metric('copied_chunks','Words in copied chunks',chunks if comparable else None,'percent','Checked words',high=100),
                  metric('references_compared','References compared',len(refs),'count','Supplied readable references',integer=True)],

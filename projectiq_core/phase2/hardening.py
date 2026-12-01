@@ -31,7 +31,7 @@ def _body(e):
 def _find(items, pattern):
     return [e for e in items if re.search(pattern,_body(e),re.I)]
 
-def report_facts(items):
+def report_facts(items, *, experimental=False):
     """Return source-linked lexical signals, with no claim of complete extraction."""
     # A validation limitation by itself is not a test scenario. Require an
     # observable action and expected outcome, in plan context (or same sentence).
@@ -45,7 +45,12 @@ def report_facts(items):
     limitations=_find(items,r'\b(?:not (?:assert|claim|executed|run|tested|verified)|does\s*not\s*assert|not been (?:executed|tested)|no tests? (?:have been |were )?(?:executed|run|performed)|independent verification is required|limitations?|not established|outside (?:the )?scope|requires? (?:independent |manual )?(?:review|verification|testing))\b')
     design=_sections(items,r'architecture|design|data model|database|interface|methodology|implementation')
     design=[e for e in design if re.search(r'\b(?:components?|layers?|tables?|schemas?|modules?|interfaces?|clients?|servers?|databases?|apis?|controllers?|services?|data flow|relationships?|foreign keys?|pipelines?|entities)\b',_body(e),re.I) and re.search(r'\b(?:uses?|stores?|connects?|calls?|sends?|receives?|handles?|contains?|consists?|between|links?|references?|separates?|reads?|writes?|routes?|responsible|because|through|maps?|passes?|queries|provides?)\b',_body(e),re.I) and len(_body(e).split())>=8]
-    return {'test_scenarios':[e.id for e in scenarios], 'negative_checks':[e.id for e in negative], 'limitations':[e.id for e in limitations], 'design_description':[e.id for e in design]}
+    result={'test_scenarios':[e.id for e in scenarios], 'negative_checks':[e.id for e in negative], 'limitations':[e.id for e in limitations], 'design_description':[e.id for e in design]}
+    if experimental:
+        from ..stabilization_signals import experimental_facts
+        for k,values in experimental_facts(items).items():
+            result[k]=list(dict.fromkeys(result[k]+values))
+    return result
 
 def _quality(e):
     return e.kind=='STATIC_SOURCE' and e.data.get('record_type') in ('quality','findings') and bool(e.data.get('code') or e.label) and bool(e.data.get('source_locations'))
@@ -63,7 +68,9 @@ def research_facts(bundle):
     if not record:return None
     p=record.data.get('phase_1',{})
     refs=[e for e in bundle.items if e.eligible_for_review and reference_item(e)]
-    return {'entries':p.get('reference_entries'), 'linked':p.get('matched_reference_entries'), 'literature_review':p.get('literature_review_found'), 'citation_mentions':p.get('document_citation_mentions'), 'verification':dict(Counter(str(e.data.get('verification_status','not_checked')) for e in refs)), 'relevance':dict(Counter(str(e.data.get('relevance_classification','insufficient_evidence')) for e in refs)), 'positive_verified_ids':[e.id for e in refs if e.data.get('verification_status')=='verified' and (e.data.get('relevance_classification') in _POSITIVE_RELEVANCE or (e.data.get('relevance_classification')=='partially_relevant' and e.data.get('supporting_engineering_connection') is True and e.data.get('citation_context_linked') is True)) and e.data.get('citation_context_linked',True) is not False], 'mismatch_ids':[e.id for e in refs if e.data.get('verification_status')=='metadata_mismatch'], 'reference_ids':[e.id for e in refs], 'assessment_id':record.id}
+    from ..c2_profile import enabled
+    role_aware=enabled(bundle,'C2B')
+    return {'entries':p.get('reference_entries'), 'linked':p.get('matched_reference_entries'), 'literature_review':p.get('literature_review_found'), 'citation_mentions':p.get('document_citation_mentions'), 'verification':dict(Counter(str(e.data.get('verification_status','not_checked')) for e in refs)), 'relevance':dict(Counter(str(e.data.get('relevance_classification','insufficient_evidence')) for e in refs)), 'positive_verified_ids':[e.id for e in refs if e.data.get('verification_status')=='verified' and (e.data.get('relevance_classification') in _POSITIVE_RELEVANCE or (role_aware and e.data.get('role_support') is True and e.data.get('citation_context_linked') is True and e.data.get('citation_role') in ('background_context','methodological_context','direct_research')) or (e.data.get('relevance_classification')=='partially_relevant' and e.data.get('supporting_engineering_connection') is True and e.data.get('citation_context_linked') is True)) and e.data.get('citation_context_linked',True) is not False], 'mismatch_ids':[e.id for e in refs if e.data.get('verification_status')=='metadata_mismatch'], 'reference_ids':[e.id for e in refs], 'assessment_id':record.id}
 
 def prerequisite(bundle,c):
     """A conservative no-inference gate for automatic judgments only."""
@@ -76,11 +83,13 @@ def prerequisite(bundle,c):
         return 'REPORT_EXTRACTION_REQUIRES_REVIEW'
     from .intelligence import focus,runtime_inventory
     from .research_policy import is_research,research_state,PRESENT
-    f=focus(c);facts=report_facts(report_items(bundle))
+    from projectiq_documents.profile import modern_bundle
+    f=focus(c);facts=report_facts(report_items(bundle),experimental=modern_bundle(bundle))
     if is_research(c):
         if research_state(bundle)!=PRESENT:return None # existing absence/inconclusive policy
         r=research_facts(bundle)
-        if not r or not r['positive_verified_ids'] or not r['linked'] or r['mismatch_ids']:
+        from ..c2_profile import enabled
+        if not r or not r['positive_verified_ids'] or not r['linked'] or (r['mismatch_ids'] and not enabled(bundle,'C2B')):
             return 'RESEARCH_IDENTITY_RELEVANCE_OR_LINKAGE_REQUIRES_REVIEW'
     elif f=='TEST_STRATEGY' and not facts['test_scenarios']:
         return 'DOCUMENTED_TEST_SCENARIOS_NOT_ESTABLISHED'
@@ -96,6 +105,11 @@ def prerequisite(bundle,c):
 def candidate_filter(bundle,c,allowed):
     if not active(bundle):return allowed
     from .intelligence import focus
+    from projectiq_documents.profile import modern_bundle
+    if modern_bundle(bundle):
+        from ..stabilization_signals import meaningful
+        from .research_policy import is_research
+        allowed=[e for e in allowed if e.kind!='REPORT_EXCERPT' or meaningful(e.text,str(e.data.get('section','')),research=is_research(c))]
     if focus(c)=='IMPLEMENTATION':return [e for e in allowed if e.kind!='STATIC_SOURCE' or _implementation(e)]
     return allowed
 
@@ -105,9 +119,27 @@ def validate(bundle,c,level,refs,rationale,feedback):
     if code:raise ValueError(code)
     from .intelligence import focus,runtime_inventory
     from .research_policy import is_research
-    f=focus(c);ids={e.id for e in refs};facts=report_facts(report_items(bundle))
+    from projectiq_documents.profile import modern_bundle
+    f=focus(c);ids={e.id for e in refs};facts=report_facts(report_items(bundle),experimental=modern_bundle(bundle))
+    if modern_bundle(bundle):
+        from ..stabilization_signals import meaningful
+        if any(e.kind=='REPORT_EXCERPT' and not meaningful(e.text,str(e.data.get('section','')),research=is_research(c)) for e in refs):
+            raise ValueError('REPORT_EXCERPT_NOT_SUBSTANTIVE')
     prose=' '.join([rationale]+([feedback.strength,feedback.limitation,feedback.improvement] if feedback else []))
     if suspicious(prose):raise ValueError('UNTRUSTED_INSTRUCTION_IN_PROPOSAL')
+    from ..c2_profile import enabled
+    if enabled(bundle,'C2C'):
+        from ..c2_quality import coverage_groups,coverage_ok,feedback_error
+        from .research_policy import required_kinds
+        if c.minimum_evidence==1 and required_kinds(c)==['REPORT_EXCERPT']:
+            allowed=candidate_filter(bundle,c,[e for e in bundle.items if e.eligible_for_review and e.kind in c.allowed_evidence])
+            if not coverage_ok(refs,coverage_groups(c,allowed,facts)):raise ValueError('REPORT_DIVERSITY_REQUIRED')
+        error=feedback_error(c,level,feedback,refs)
+        if error:raise ValueError(error)
+        if enabled(bundle,'C3B'):
+            from ..c3_hybrid import narrative_error
+            error=narrative_error(c,feedback,refs)
+            if error:raise ValueError(error)
     if f=='DESIGN' and level.fraction>0 and not ids.intersection(facts['design_description']):raise ValueError('DESIGN_CITATION_NOT_SUBSTANTIVE')
     if f=='TEST_STRATEGY':
         prose=' '.join([rationale]+([feedback.strength,feedback.limitation] if feedback else []))
@@ -124,6 +156,15 @@ def validate(bundle,c,level,refs,rationale,feedback):
     if is_research(c):
         r=research_facts(bundle)
         if level.fraction>0 and not ids.intersection(r['positive_verified_ids']):raise ValueError('VERIFIED_RELEVANT_SOURCE_CITATION_REQUIRED')
+        from ..c2_profile import enabled
+        if enabled(bundle,'C2B') and r['mismatch_ids']:
+            if not ids.intersection(r['mismatch_ids']):raise ValueError('RESEARCH_CONFLICT_CITATION_REQUIRED')
+            if enabled(bundle,'C3A'):
+                from ..c3_hybrid import conflict_notice, blanket_verification_claim
+                if not conflict_notice(bundle):raise ValueError('RESEARCH_CONFLICT_DISCLOSURE_UNAVAILABLE')
+                if blanket_verification_claim(prose):raise ValueError('RESEARCH_VERIFICATION_CONTRADICTION')
+            else:
+                if not re.search(r'\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b[^.!?]{0,80}\b(?:conflict\w*|mismatch\w*|differ\w*|incorrect|discrepanc\w*)\b|\b(?:conflict\w*|mismatch\w*|incorrect|discrepanc\w*)\b[^.!?]{0,80}\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b',prose,re.I):raise ValueError('RESEARCH_CONFLICT_DISCLOSURE_REQUIRED')
         if r['literature_review'] and re.search(r'\b(?:no|lacks?|missing|without)\s+(?:a\s+)?literature review\b|literature review (?:is )?absent',prose,re.I):raise ValueError('LITERATURE_REVIEW_CONTRADICTION')
         if re.search(r'\b(?:must|should|required to)\s+(?:replicate|reproduce)\b',prose,re.I) and 'replicat' not in c.description.lower() and 'reproduc' not in c.description.lower():raise ValueError('UNSPECIFIED_REPLICATION_REQUIREMENT')
     if c.id=='problem_scope' and re.search(r'\b(?:not a production|only a prototype|merely a prototype)\b',prose,re.I) and 'production' not in c.description.lower():raise ValueError('SCOPE_PENALTY_NOT_IN_RUBRIC')
@@ -147,7 +188,7 @@ def display_feedback(bundle,c,refs,feedback):
     return feedback
 
 
-def grounded_summary(text, *, legacy_l1=False):
+def grounded_summary(text, *, legacy_l1=False, layout_sections=False, heading_lines=None, summary_upgrade=False):
     """Extractive fallback: exact source sentences only, no evaluator instructions.
 
     Selection is deterministic and bounded; it does not claim independent truth.
@@ -157,7 +198,15 @@ def grounded_summary(text, *, legacy_l1=False):
     if suspect:
         return {'summary':'Report contains evaluator-directed text. Automated summary withheld pending review.','key_points':['Original report retained for teacher review.']}
     candidates=[];seen=set()
-    for _,_,part,section in section_chunks(text):
+    if layout_sections:
+        from projectiq_documents.profile import section_chunks as layout_chunks
+        chunks=layout_chunks(text,heading_lines=heading_lines)
+    else:
+        chunks=section_chunks(text)
+    if summary_upgrade:
+        from ..c2_summary import summary_v2
+        return summary_v2(text,chunks) or {'summary':'No sufficiently substantive complete sentences were identified for an automatic summary.','key_points':[]}
+    for _,_,part,section in chunks:
         body=part.strip();h=section.strip()
         if h and body.startswith(h):body=body[len(h):].strip()
         for s in re.split(r'(?<=[.!?])\s+|\n\s*\n',body):

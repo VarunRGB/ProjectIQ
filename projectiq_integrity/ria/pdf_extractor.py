@@ -395,7 +395,14 @@ def extract_document(source: str | Path | bytes, name: str | None = None, is_ref
         n_pages = len(pdf)
         if n_pages == 0:
             raise PDFExtractionError(f"{display} has no pages.")
-        raw_lines = _raw_page_lines(pdf)
+        import os
+        profile=os.getenv('PROJECTIQ_INTEGRITY_LAYOUT','legacy')
+        if profile not in ('legacy','geometry-v1'):raise ValueError('INVALID_INTEGRITY_LAYOUT')
+        if profile=='geometry-v1':
+            from projectiq_documents.layout import extract_pdf
+            layout=extract_pdf(source)
+            raw_lines=[[r.text for r in layout.lines if r.page==i] for i in range(1,n_pages+1)]
+        else:raw_lines = _raw_page_lines(pdf)
         title = _guess_title(pdf)
     finally:
         pdf.close()

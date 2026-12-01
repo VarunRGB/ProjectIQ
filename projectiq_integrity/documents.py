@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 from .ria.evidence_analyzer import Passage, ReferenceCorpus
 from .ria.pdf_extractor import Document, Page, Section, Sentence, extract_document
 from .ria.preprocessing import split_sentences
+from .def_text import unique_source_id
 from projectiq_research.section_detector import REFERENCES_ALIASES  # read-only: same headings as the research agent
 
 logger = logging.getLogger(__name__)
@@ -36,10 +37,15 @@ def _text_document(text: str, name: str) -> Document:
     sentences: List[Sentence] = []
     section = "Body"
     for para_no, para in enumerate(paragraphs, start=1):
-        if is_references_heading(para):
-            section = "References"   # the reference list is never compared
-            continue
-        for sent in split_sentences(" ".join(para.split())):
+        # A heading may be on its own line without blank paragraphs around it.
+        pending=[]
+        for line in para.splitlines():
+            if is_references_heading(line):
+                for sent in split_sentences(" ".join(" ".join(pending).split())):
+                    sentences.append(Sentence(len(sentences),sent,section,para_no,section))
+                pending=[];section="References"
+            else:pending.append(line)
+        for sent in split_sentences(" ".join(" ".join(pending).split())):
             sentences.append(Sentence(len(sentences), sent, section, para_no, section))
     return Document(source=name, title=paragraphs[0][:120] if paragraphs else name,
                     pages=[Page(1, text)], sections=[Section("Body", "", 1, text)],
@@ -64,22 +70,32 @@ def location_label(doc: Document, sentence: Sentence) -> str:
     return f"{unit}{sentence.page}"
 
 
-def load_folder(folder: Optional[Path]) -> Dict[str, Document]:
-    """{name: Document} for every document in a folder (the reference papers). The name
-    is the file name without its extension; a sub-folder counts as one document."""
+def load_folder(folder: Optional[Path], *, audit=None) -> Dict[str, Document]:
+    """Load all supported supplied documents; preserve distinct source identities."""
     docs: Dict[str, Document] = {}
-    if not folder or not Path(folder).exists():
+    if not folder or not Path(folder).is_dir():
         return docs
     for entry in sorted(Path(folder).iterdir()):
+        if entry.is_symlink():
+            if audit is not None:audit.append('SYMLINK_SKIPPED')
+            continue
         files = [entry] if entry.is_file() else sorted(p for p in entry.rglob("*") if p.is_file())
         files = [f for f in files if f.suffix.lower() in DOCUMENT_SUFFIXES]
-        if not files:
-            continue
-        sid = entry.stem if entry.is_file() else entry.name
-        try:
-            docs[sid] = load_document(files[0])
-        except Exception as exc:  # noqa: BLE001 - one unreadable file must not stop the check
-            logger.error("Could not read document %s: %s", files[0], exc)
+        for f in files:
+            if f.is_symlink() or (not entry.is_file() and any((entry/p).is_symlink() for p in f.relative_to(entry).parents if p != Path('.'))):
+                if audit is not None:audit.append('SYMLINK_SKIPPED')
+                continue
+            preferred=entry.stem if entry.is_file() else entry.name if len(files)==1 else entry.name+'/'+f.relative_to(entry).as_posix()
+            sid=unique_source_id(preferred,docs)
+            try:
+                doc=load_document(f)
+                if not any(s.text.strip() for s in source_sentences(doc)):
+                    if audit is not None:audit.append('NO_COMPARABLE_TEXT')
+                    continue
+                docs[sid]=doc
+            except Exception as exc:  # one unreadable file must not stop the check
+                if audit is not None:audit.append('UNREADABLE_DOCUMENT')
+                logger.error("Could not read supplied reference: %s", type(exc).__name__)
     return docs
 
 

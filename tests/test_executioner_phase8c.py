@@ -133,7 +133,7 @@ def module(monkeypatch, name, **attrs):
     monkeypatch.setattr(parent, child_name, m, raising=False)
 
     return m
-    
+    x
 @pytest.mark.parametrize('wrong',[False,True])
 def test_pinned_acquisition(monkeypatch,tmp_path,wrong):
     static(tmp_path)
