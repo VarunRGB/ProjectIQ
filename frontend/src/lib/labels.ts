@@ -110,6 +110,7 @@ export const RESEARCH_VERIFICATION: Record<string, { label: string; tone: Tone; 
   metadata_mismatch: { label: 'Metadata conflict', tone: 'bad', explain: 'The DOI or metadata points to a different paper. Check the citation.' },
   lookup_error: { label: 'Lookup failed', tone: 'warn', explain: 'The metadata service could not be reached. Identity is unconfirmed.' },
   not_checked: { label: 'Not checked', tone: 'muted', explain: 'Online verification was skipped for this entry.' },
+  non_academic_source: { label: 'Technical source', tone: 'muted', explain: 'A technical resource or dataset, not an academic publication verification. Review its use in context.' },
 };
 
 export const RESEARCH_RELEVANCE: Record<string, { label: string; tone: Tone; rank: number }> = {

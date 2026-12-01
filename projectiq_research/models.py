@@ -23,6 +23,7 @@ class ParsedDocument:
     hyperlinks: List[Hyperlink] = field(default_factory=list)
     # 1-based line numbers known to be headings (for example, DOCX Heading 1).
     heading_lines: Set[int] = field(default_factory=set)
+    layout_aware: bool = False
 
 
 @dataclass

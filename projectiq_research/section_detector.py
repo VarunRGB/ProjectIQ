@@ -169,10 +169,14 @@ def detect_sections(document: ParsedDocument) -> Tuple[Section, Section, List[st
     for index, line in enumerate(lines):
         prev = lines[index - 1] if index > 0 else ""
         nxt = lines[index + 1] if index + 1 < len(lines) else ""
-        if _is_heading_boundary(
+        # For the geometric parser, heading hints already encode major section
+        # boundaries; do not reinterpret ordinary wrapped lines or subsection
+        # titles as independent literature-review boundaries.
+        boundary = (index+1 in document.heading_lines) if document.layout_aware else _is_heading_boundary(
             line, index + 1, document.heading_lines,
             in_references=in_references, previous_line=prev, next_line=nxt,
-        ):
+        )
+        if boundary:
             section_key = _section_for_heading(line)
             boundaries.append((index, line.strip(), section_key))
             # Another recognised heading terminates the references section.

@@ -4,7 +4,7 @@ import { AGE_BAND, RESEARCH_RELEVANCE, RESEARCH_VERIFICATION, humanize } from '.
 import { pct, type ViewModel } from '../../lib/viewModel';
 import { Donut, Legend, Ring } from '../../components/Visuals';
 
-const VTONE: Record<string, string> = { verified: 'good', needs_review: 'warn', not_found: 'warn', metadata_mismatch: 'bad', lookup_error: 'warn', not_checked: 'muted' };
+const VTONE: Record<string, string> = { verified: 'good', needs_review: 'warn', not_found: 'warn', metadata_mismatch: 'bad', lookup_error: 'warn', not_checked: 'muted', non_academic_source: 'muted' };
 const RTONE: Record<string, string> = { directly_relevant: 'good', methodologically_relevant: 'info', partially_relevant: 'warn', insufficient_evidence: 'muted', possibly_unrelated: 'bad' };
 
 export default function ResearchTab({ vm }: { vm: ViewModel }) {

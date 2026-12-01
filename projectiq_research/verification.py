@@ -127,6 +127,21 @@ def verify_papers(papers: List[PaperReference], resolver: Optional[AcademicPaper
     resolver = resolver or AcademicPaperResolver()
     results = []
     for paper in papers:
+        from urllib.parse import urlsplit
+        hosts=set()
+        for u in paper.urls:
+            if not isinstance(u,str) or not u.startswith(('https://','http://')):continue
+            try:hosts.add((urlsplit(u).hostname or '').lower().removeprefix('www.'))
+            except ValueError:continue
+        # Explicit, known technical-source hosts only. A paper with a DOI is
+        # still eligible for academic verification even if it links to code.
+        technical=bool(re.search(r'\b(?:dataset|documentation|docs|software|source code|repository|kaggle|geeksforgeeks|online)\b',paper.raw,re.I))
+        academic=bool(re.search(r'\b(?:arxiv|journal|conference|proceedings|proc\.|transactions|preprint)\b',paper.raw,re.I))
+        if not paper.doi and technical and not academic and hosts and hosts <= {'github.com','kaggle.com','geeksforgeeks.org','docs.ultralytics.com'}:
+            results.append(PaperVerification(submitted_title=paper.title,submitted_authors=paper.authors,
+                submitted_year=paper.year,submitted_doi=None,status='non_academic_source',
+                notes=['Technical resource or dataset: academic publication identity lookup not applicable. Source quality still requires contextual review.']))
+            continue
         if not paper.title and not paper.doi:
             results.append(PaperVerification(
                 submitted_title=paper.title, submitted_authors=paper.authors,
