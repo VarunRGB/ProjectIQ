@@ -127,6 +127,15 @@ def validate(bundle,c,level,refs,rationale,feedback):
             raise ValueError('REPORT_EXCERPT_NOT_SUBSTANTIVE')
     prose=' '.join([rationale]+([feedback.strength,feedback.limitation,feedback.improvement] if feedback else []))
     if suspicious(prose):raise ValueError('UNTRUSTED_INSTRUCTION_IN_PROPOSAL')
+    from ..c2_profile import enabled
+    if enabled(bundle,'C2C'):
+        from ..c2_quality import coverage_groups,coverage_ok,feedback_error
+        from .research_policy import required_kinds
+        if c.minimum_evidence==1 and required_kinds(c)==['REPORT_EXCERPT']:
+            allowed=candidate_filter(bundle,c,[e for e in bundle.items if e.eligible_for_review and e.kind in c.allowed_evidence])
+            if not coverage_ok(refs,coverage_groups(c,allowed,facts)):raise ValueError('REPORT_DIVERSITY_REQUIRED')
+        error=feedback_error(c,level,feedback,refs)
+        if error:raise ValueError(error)
     if f=='DESIGN' and level.fraction>0 and not ids.intersection(facts['design_description']):raise ValueError('DESIGN_CITATION_NOT_SUBSTANTIVE')
     if f=='TEST_STRATEGY':
         prose=' '.join([rationale]+([feedback.strength,feedback.limitation] if feedback else []))

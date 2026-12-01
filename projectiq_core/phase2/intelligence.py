@@ -165,6 +165,10 @@ def select_candidates(bundle,c):
     for e in ranked:
         if len(best)>=limit:break
         add(e)
+    if enabled(bundle,'C2C') and c.minimum_evidence==1 and required_kinds(c)==['REPORT_EXCERPT']:
+        from ..c2_quality import coverage_groups, broaden_candidates
+        groups=coverage_groups(c,allowed,facts)
+        best=broaden_candidates(best,ranked,groups,limit)
     return allowed,best
 
 def prompt_item(e,allowed,*,location_limit=6):

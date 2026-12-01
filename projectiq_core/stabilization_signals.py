@@ -51,6 +51,11 @@ def experimental_facts(items):
 
 
 RECOVERY_GUIDANCE={
+    'RESEARCH_CONFLICT_CITATION_REQUIRED':'Cite a verified linked positive source AND a conflicting source, not one instead of the other.',
+    'RESEARCH_CONFLICT_DISCLOSURE_REQUIRED':'Name the DOI or metadata discrepancy in the limitation and explain that faculty review is needed.',
+    'REPORT_DIVERSITY_REQUIRED':'Select the required distinct evidence groups, not multiple aliases from one group.',
+    'VAGUE_UNSUPPORTED_LIMITATION':'Identify the concrete documented component, result or uncertainty. Do not claim unnamed missing components or users.',
+    'RUBRIC_DESCRIPTOR_REPEATED_AS_FEEDBACK':'Describe actual features or measured results from the selected excerpts and a specific gap. Do not copy an achievement descriptor.',
     'UNSPECIFIED_MISSING_COMPONENTS':'Do not claim that components are missing unless you identify the specific component required by this criterion and cite evidence establishing its absence. Describe the documented components and a specific uncertainty in the selected evidence. If no grounded limitation can be stated, choose D.',
     'DESIGN_CITATION_NOT_SUBSTANTIVE':'Cite an actual component, data flow, interface or model architecture excerpt, not a generic assertion or caption.',
     'TEST_PLAN_CITATION_REQUIRED':'Cite a documented test or experimental validation signal. Distinguish reported experiments from independently executed tests.',
