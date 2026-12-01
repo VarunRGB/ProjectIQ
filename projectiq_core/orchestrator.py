@@ -340,6 +340,8 @@ def evaluate(*, out: Path, rubric: Rubric, report=None, title=None, submission_i
         sub, data = make_submission(Path(report), title, submission_id, repository_url, ref)
     out.mkdir(parents=True, exist_ok=False)
     collection = out/'collection'
+    from .def_telemetry import stage, write_telemetry
+    reuse_timing={}
     actions = {}
     bundle = None
     if evaluation is None:
@@ -378,8 +380,9 @@ def evaluate(*, out: Path, rubric: Rubric, report=None, title=None, submission_i
             try:
                 if ev.mode == 'IMPORTED' and research_artifact is not None and not acknowledge_imported:
                     raise ValueError('IMPORTED_RESEARCH_REQUIRES_ACKNOWLEDGEMENT')
-                ev, added = _supplement_research(collection, ev, verify_research=verify_research,
-                                                 research_artifact=research_artifact)
+                with stage(reuse_timing,'research_supplement'):
+                    ev, added = _supplement_research(collection, ev, verify_research=verify_research,
+                                                     research_artifact=research_artifact)
                 if added:
                     bundle = None
                     actions['research'] = 'IMPORTED' if ev.mode == 'IMPORTED' else 'COLLECTED'
@@ -396,11 +399,13 @@ def evaluate(*, out: Path, rubric: Rubric, report=None, title=None, submission_i
     else:
         from .ieee_integration import run_ieee_check
 
-        ieee_result = run_ieee_check(
-            collection / "input" / ev.submission.report_name
-        )
+        with stage(reuse_timing,'format_recomputed'):
+            ieee_result = run_ieee_check(
+                collection / "input" / ev.submission.report_name
+            )
 
         write_new(ieee_path, json_bytes(ieee_result))
+    if reuse_timing:write_telemetry(out/'reuse_stage_timings.json',{'schema_version':'DEF.1','stages':reuse_timing})
     eval_path = collection/'evaluation.json'
 
 
@@ -426,7 +431,13 @@ def evaluate(*, out: Path, rubric: Rubric, report=None, title=None, submission_i
     if preview:
         argv.append('--preview')
     # Exactly the established Phase 2 runner: bounded batches, recovery, model cleanup.
-    grade_code = grade_main(argv)
+    from .def_telemetry import stage, write_telemetry
+    grade_timing={};grade_code=None
+    try:
+        with stage(grade_timing,'rubric'):
+            grade_code = grade_main(argv)
+    finally:
+        write_telemetry(out/'rubric_timing.json',{'schema_version':'DEF.1','exit_code':grade_code,'stage':grade_timing.get('rubric')})
     if not (grade_out/'assessment.json').is_file():
         write_new(out/'workflow_error.json', json_bytes({'stage':'rubric','code':'ASSESSMENT_NOT_SAVED','exit_code':grade_code}))
         return 1
@@ -436,6 +447,7 @@ def evaluate(*, out: Path, rubric: Rubric, report=None, title=None, submission_i
     if final.model_dump(mode='json') != expected.model_dump(mode='json'):
         raise ValueError('ASSESSMENT_REVALIDATION_FAILED')
     failures = [a for a in AGENTS if ev.agents[a].status == 'FAILED' or bundle.agent_checks.get(a) == 'RECEIPT_OR_CONTRACT_MISMATCH']
+    format_failed=ieee_result.get('status')=='FAILED'
     result = {'schema_version':'2E.1', 'submission':ev.submission.model_dump(mode='json'),
               'collection_mode':ev.mode, 'agent_actions':actions,
               'agents':_frontend_agents(ev, bundle, rubric, acknowledge_imported=acknowledge_imported),
@@ -445,7 +457,7 @@ def evaluate(*, out: Path, rubric: Rubric, report=None, title=None, submission_i
               'evaluation_policy':bundle.observations.get('evaluation_policy',{}).get('version'),
               'criterion_review_states':{c.id:('EXCLUDED' if c.status=='EXCLUDED' else 'PREVIEW_PENDING' if preview and c.status=='UNASSESSED' else 'REVIEW_REQUIRED' if c.status=='UNASSESSED' else c.status) for c in final.criteria},
               'legacy_judge_executed':False, 'rubric_mode':'PREVIEW' if preview else 'OBJECTIVE_ONLY' if objective_only else 'AUTOMATIC',
-              'workflow_status':'CANCELLED' if grade_code==130 else 'PARTIAL_ERROR' if grade_code or failures else 'COMPLETE' if not final.unresolved_criterion_ids else 'INCOMPLETE_ASSESSMENT',
+              'workflow_status':'CANCELLED' if grade_code==130 else 'PARTIAL_ERROR' if grade_code or failures or format_failed else 'COMPLETE' if not final.unresolved_criterion_ids else 'INCOMPLETE_ASSESSMENT',
               'agent_failures':failures, 'rubric_exit_code':grade_code,
               'elapsed_seconds':round(perf_counter()-start,4),
               'artifacts':{'evaluation':'collection/evaluation.json','assessment':'rubric/assessment.json','rubric':'rubric/rubric.json',
@@ -459,7 +471,7 @@ def evaluate(*, out: Path, rubric: Rubric, report=None, title=None, submission_i
     result["artifacts"]["ieee_format"] = "collection/ieee_format.json"
     write_new(out/'result.json', json_bytes(result))
     print('Unified result:', out/'result.json', flush=True)
-    return 130 if grade_code==130 else 1 if grade_code else 2 if failures else 0
+    return 130 if grade_code==130 else 1 if grade_code else 2 if failures or format_failed else 0
 
 
 def add_evaluate_parser(sub):

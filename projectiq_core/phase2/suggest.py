@@ -258,6 +258,8 @@ def propose(bundle,rubric,llm,*,criterion_ids=None,existing=None,max_chars=18000
     if selected:
         progress('Rubric: requesting local model; response is non-streaming.')
         stop=threading.Event();started=monotonic()
+        from ..def_telemetry import model_metrics
+        metric_start=len(model_metrics(llm))
         def heartbeat():
             while not stop.wait(15):
                 progress(f'Rubric: local inference active ({int(monotonic()-started)}s elapsed; completion unknown).')
@@ -271,6 +273,8 @@ def propose(bundle,rubric,llm,*,criterion_ids=None,existing=None,max_chars=18000
             wire=llm.chat_json(system+(' Correct the specified previous validation error; choose supporting references without inventing facts.' if recovery_codes else ''),prompt,schema,temperature=0.0,seed=seed)
         finally:
             stop.set();worker.join()
+            log['inference_seconds']=round(monotonic()-started,4)
+            log['ollama_metrics']=model_metrics(llm)[metric_start:]
         log['model_response']=wire.model_dump(mode='json')
         response=decode_response(wire,request,level_map)
         log['decoded_response']=response.model_dump(mode='json')

@@ -44,6 +44,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 from local_policy import (Admission, BridgeBusy, authorized, available_modes,
                           demo_args, final_states, job_agent_actions, request_mode, valid_token)
+from projectiq_core.def_bridge import resolve_public_commit, finish_agent, workflow_status
+from projectiq_core.def_telemetry import measured_ms
 
 ADMISSION = Admission()
 
@@ -97,7 +99,9 @@ class Job:
         self.title = title
         self.eval_id = eval_id
         self.started = time.time()
+        self.started_mono = time.monotonic()
         self.finished = None
+        self.finished_mono = None
         self.state = 'RUNNING'
         self.stage = 'queued'
         self.events = []
@@ -105,38 +109,41 @@ class Job:
         self.started_at = {}
         self.proc = None
         self.cancelled = False
+        self.command_results=[]
         self.lock = threading.Lock()
 
     def event(self, message, level='info', stage=None, agent=None):
         with self.lock:
             if stage:
                 self.stage = stage
-            self.events.append({'at_ms': int((time.time() - self.started) * 1000), 'stage': self.stage,
+            self.events.append({'at_ms': int((time.monotonic() - self.started_mono) * 1000), 'stage': self.stage,
                                 'agent': agent, 'message': message, 'level': level})
 
     def agent(self, name, state, detail=None):
         with self.lock:
-            if name not in self.started_at and state == 'running':
-                self.started_at[name] = time.time()
-            a = self.agents[name]
-            a['state'] = state
-            if detail:
-                a['detail'] = detail
-            if name in self.started_at:
-                a['elapsed_ms'] = int((time.time() - self.started_at[name]) * 1000)
+            started=finish_agent(self.agents[name],self.started_at.get(name),time.monotonic(),state,detail)
+            if started is not None:self.started_at[name]=started
+
+    def measured(self,name,record):
+        ms=measured_ms(record)
+        if ms is not None:
+            with self.lock:self.agents[name]['elapsed_ms']=ms
 
     def status(self):
         with self.lock:
             agents = json.loads(json.dumps(self.agents))
             for k, v in agents.items():
                 if v['state'] == 'running' and k in self.started_at:
-                    v['elapsed_ms'] = int((time.time() - self.started_at[k]) * 1000)
-            end = self.finished or time.time()
+                    v['elapsed_ms'] = max(0,int((time.monotonic() - self.started_at[k]) * 1000))
+            end = self.finished_mono if self.finished_mono is not None else time.monotonic()
             return {'run_id': self.run_id, 'evaluation_id': self.eval_id if self.state == 'COMPLETED' else None,
                     'title': self.title, 'started_at': datetime.fromtimestamp(self.started, timezone.utc).isoformat(),
-                    'elapsed_ms': int((end - self.started) * 1000), 'stage': self.stage, 'state': self.state,
+                    'elapsed_ms': max(0,int((end - self.started_mono) * 1000)), 'stage': self.stage, 'state': self.state,
                     'agents': agents, 'events': list(self.events), 'cancel_requested': self.cancelled,
-                     'executioner_mode': getattr(self, 'executioner_mode', 'STATIC')}
+                     'executioner_mode': getattr(self, 'executioner_mode', 'STATIC'),
+                     'workflow_status': getattr(self,'workflow_status',None),
+                     'process_exit_code': getattr(self,'process_exit_code',None),
+                     'has_limitations': getattr(self,'has_limitations',None)}
 
 
 JOBS: dict[str, Job] = {}
@@ -191,6 +198,7 @@ def run_cmd(job: Job, args, cwd=REPO_ROOT, label='backend'):
     env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
     env.pop('PROJECTIQ_BRIDGE_TOKEN', None)
     env.pop('VITE_BRIDGE_TOKEN', None)
+    env.setdefault('PROJECTIQ_ISOLATE_NEURAL','1')
     job.event(f'Running {label}.')
     with job.lock:
         if job.cancelled:
@@ -202,6 +210,7 @@ def run_cmd(job: Job, args, cwd=REPO_ROOT, label='backend'):
         tail = (tail + [line.rstrip()])[-30:]
         interpret(job, line)
     code = job.proc.wait()
+    with job.lock:job.command_results.append({'stage':label,'exit_code':code})
     job.proc = None
     # Cancellation is checked before the next command. Never terminate the VM owner.
     return code, tail
@@ -302,14 +311,45 @@ def evaluate_job(job: Job, req: dict, files: dict, jobdir: Path):
             raise RuntimeError(msg[:200])
         result = load(out / 'result.json')
         states = final_states(result)
+        # Composition can otherwise turn an earlier collection failure into an apparent skip.
+        early_failed=[]
+        if composed:
+            prior=jobdir/'collect'/'evaluation.json'
+            if prior.is_file():
+                for a,row in load(prior).get('agents',{}).items():
+                    if a in states and row.get('status')=='FAILED':
+                        early_failed.append(a);states[a]='failed'
+        earlier_error=any(r['exit_code']!=0 for r in job.command_results)
+        job.workflow_status=workflow_status(result,code or int(earlier_error),states)
+        job.process_exit_code=code
+        job.has_limitations=job.workflow_status!='COMPLETE' or any(s in ('partial','failed') for s in states.values())
         meta = {'students': req.get('students') or [], 'course': req.get('course'), 'submitted_utc': now(), 'evaluated_utc': now(),
                 'bridge_job_actions': job_agent_actions(result, composed=composed, imported=bool(files.get('executioner_import')), mode=mode),
                 'executioner_mode_requested': mode if repo else None, 'references_uploaded': len(files['references']),
-                'verify_research': verify, 'elapsed_seconds': round(time.time() - job.started, 1),
-                'composition': 'IMPORTED_ACKNOWLEDGED' if composed else 'LIVE'}
+                'verify_research': verify, 'elapsed_seconds': round(time.monotonic() - job.started_mono, 1),
+                'composition': 'IMPORTED_ACKNOWLEDGED' if composed else 'LIVE',
+                'bridge_workflow_status':job.workflow_status,'bridge_has_limitations':job.has_limitations,
+                'bridge_command_results':list(job.command_results),'bridge_failed_collection_agents':early_failed}
         dump(out / 'faculty_meta.json', meta)
         for a, state in states.items():
             job.agent(a, state, 'Final saved result')
+        # Prefer measured live stages, never time spent importing historical receipts.
+        try:
+            timing_path=(jobdir/'collect' if composed else out/'collection')/'stage_timings.json'
+            if timing_path.is_file():
+                timing=load(timing_path)
+                if timing.get('mode')=='LIVE':
+                    for a,record in timing.get('stages',{}).items():
+                        if a in states and not (composed and a=='executioner'):job.measured(a,record)
+            reuse_path=out/'reuse_stage_timings.json'
+            if reuse_path.is_file():
+                reused=load(reuse_path).get('stages',{})
+                if 'format_recomputed' in reused:job.measured('format',reused['format_recomputed'])
+                if 'research_supplement' in reused:job.measured('research',reused['research_supplement'])
+            timing_path=out/'rubric_timing.json'
+            if timing_path.is_file():job.measured('rubric',load(timing_path).get('stage'))
+        except (OSError,ValueError,TypeError,AttributeError):
+            job.event('Stage timing sidecar unavailable; progress timings retained.', 'warn')
         if result['workflow_status'] == 'CANCELLED':
             job.state = 'CANCELLED'
             job.event('Backend reported cancellation. Saved artifacts retained.', 'warn', stage='failed')
@@ -317,14 +357,17 @@ def evaluate_job(job: Job, req: dict, files: dict, jobdir: Path):
             job.state = 'COMPLETED'
             if job.cancelled:
                 job.event('Current command finished and saved the evaluation before cancellation could take effect.', 'info')
-            partial = result['workflow_status'] != 'COMPLETE' or code != 0 or any(s in ('partial', 'failed') for s in states.values())
+            partial = job.has_limitations
             job.event('Evaluation saved with limitations; review the actual results.' if partial else 'Evaluation ready for review.', 'warn' if partial else 'success', stage='done')
     except Exception as exc:  # noqa: BLE001 - surfaced to the UI, run directory kept
         job.state = 'CANCELLED' if str(exc) == 'CANCELLED' else 'FAILED'
         job.event(f'Stopped: {exc}', 'error', stage='failed')
         (jobdir / 'bridge_error.txt').write_text(traceback.format_exc(), encoding='utf-8')
     finally:
-        job.finished = time.time()
+        # No running lane should continue counting after a failed/cancelled command.
+        for a,row in list(job.agents.items()):
+            if row['state']=='running':job.agent(a,'failed' if job.state=='FAILED' else 'partial','Command ended without a terminal stage result')
+        job.finished = time.time();job.finished_mono=time.monotonic()
         ADMISSION.release()
 
 
@@ -443,11 +486,11 @@ def summary(d: Path):
     meta = r['meta']
     return {'id': d.name, 'title': r['result']['submission']['project_title'], 'submission_id': r['result']['submission']['id'],
             'students': meta.get('students') or [], 'course': meta.get('course'), 'evaluated_utc': meta.get('evaluated_utc'),
-            'workflow_status': r['result']['workflow_status'], 'assessment_status': a['status'], 'max_points': a['max_points'],
+            'workflow_status': meta.get('bridge_workflow_status',r['result']['workflow_status']), 'assessment_status': a['status'], 'max_points': a['max_points'],
             'proposed_points': a['proposed_points'], 'reviewed_points': a['reviewed_points'],
             'assessed_weight_percent': a['assessed_weight_percent'], 'reviewed_weight_percent': a['reviewed_weight_percent'],
             'has_repository': bool(r['result']['submission'].get('repository_url')),
-            'agent_statuses': {k: v['status'] for k, v in r['result']['agents'].items()}, 'source': 'BACKEND'}
+            'agent_statuses': {k: ('FAILED' if k in meta.get('bridge_failed_collection_agents',[]) else v['status']) for k, v in r['result']['agents'].items()}, 'source': 'BACKEND'}
 
 
 def capabilities():
@@ -571,6 +614,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         p = self.parts()
         try:
+            if p == ['api','resolve-repository']:
+                b=self.body()
+                if not isinstance(b,dict) or set(b)-{'repository_url','ref'}:raise ValueError('INVALID_RESOLUTION_REQUEST')
+                with ADMISSION:source=resolve_public_commit(b.get('repository_url'),b.get('ref'))
+                return self.send_json(200,source)
             if p == ['api', 'evaluations']:
                 return self.send_json(202, start(self.body()))
             if len(p) == 4 and p[:2] == ['api', 'runs'] and p[3] == 'cancel' and p[2] in JOBS:

@@ -50,6 +50,11 @@ def remove_quoted(text: str) -> tuple[str, bool]:
     return re.sub(r"\s+", " ", stripped).strip(), stripped != text
 
 
+def comparison_texts(document):
+    from ..def_text import mask_quoted_sentences
+    return mask_quoted_sentences((s.index,s.section,strip_citations(s.text)) for s in document.body_sentences())
+
+
 def jaccard(a: set[Any], b: set[Any]) -> float:
     """Jaccard similarity of two sets (0 if both empty)."""
     if not a and not b:
@@ -132,12 +137,13 @@ def analyze_overlap(document: Document, corpus: ReferenceCorpus,
         logger.info("Overlap analysis skipped: no reference text.")
         return []
     paper: list[tuple[Any, str, bool]] = []
+    cleaned_by_index=comparison_texts(document)
     for s in document.body_sentences():
         if s.section == "Front Matter":
             continue
         if looks_like_heading(s.text):
             continue  # headings and captions are not sentences worth comparing
-        cleaned, had_quote = remove_quoted(strip_citations(s.text))
+        cleaned, had_quote = cleaned_by_index[s.index]
         if len(tokenize(cleaned)) < settings.min_sentence_tokens:
             continue
         paper.append((s, cleaned, had_quote))
@@ -147,8 +153,12 @@ def analyze_overlap(document: Document, corpus: ReferenceCorpus,
     ref_texts = [r.text for r in refs]
     p_texts = [p[1] for p in paper]
 
-    vec = TfidfVectorizer(lowercase=True, stop_words="english").fit(p_texts + ref_texts)
-    tf = cosine_similarity(vec.transform(p_texts), vec.transform(ref_texts))
+    try:
+        vec = TfidfVectorizer(lowercase=True, stop_words="english").fit(p_texts + ref_texts)
+        tf = cosine_similarity(vec.transform(p_texts), vec.transform(ref_texts))
+    except ValueError as exc:
+        if 'empty vocabulary' not in str(exc):raise
+        tf=np.zeros((len(p_texts),len(ref_texts)))
     if settings.use_embeddings:
         emb = get_embedder(settings)
         em = emb.similarity(p_texts, ref_texts)

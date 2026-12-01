@@ -46,6 +46,7 @@ class OllamaClient:
         self.s = settings
         self.base = settings.ollama_url.rstrip("/")
         self.http = requests.Session()
+        self.call_metrics = []
 
         # A local Ollama must never be reached through a system proxy.
         if urlparse(self.base).hostname in ("localhost", "127.0.0.1", "::1"):
@@ -214,6 +215,8 @@ class OllamaClient:
             # Token counts are useful for comparing different runs.
             prompt_tokens = response.get("prompt_eval_count")
             generated_tokens = response.get("eval_count")
+            from projectiq_core.def_telemetry import ollama_metric
+            self.call_metrics.append({'status':'RECEIVED',**ollama_metric(response,elapsed)})
 
             if total_ns is not None:
                 print(
@@ -286,6 +289,7 @@ class OllamaClient:
             return response.get("message", {}).get("content", "")
 
         except requests.RequestException as e:
+            self.call_metrics.append({'status':'REQUEST_FAILED','http_seconds':round(time.perf_counter()-start,4),'error_type':type(e).__name__})
             raise LLMError(
                 f"Ollama request failed: {e}"
             ) from e

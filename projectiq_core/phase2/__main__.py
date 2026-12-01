@@ -101,7 +101,13 @@ def main(argv=None):
             finally:
                 if llm is not None:
                     try:
-                        if checked:print('Rubric model release:',release_ollama_model(llm),flush=True)
+                        if checked:
+                            release_status=release_ollama_model(llm)
+                            print('Rubric model release:',release_status,flush=True)
+                        else:release_status='RELEASE_NOT_ATTEMPTED'
+                        diagnostics['model_release']=release_status
+                        from ..def_telemetry import model_metrics
+                        diagnostics['model_metrics']=model_metrics(llm)
                     finally:llm.http.close()
         else:failure=None
         result=assess(bundle,rubric,decisions)

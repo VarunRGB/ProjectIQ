@@ -72,14 +72,15 @@ def recover_feedback(bundle,rubric,llm,decisions,cid,draft,log,*,max_chars=18000
     except ValueError as exc:
         log['code']=str(exc);return decisions,'COMPACT_REPAIR_PRECHECK_FAILED'
     log['request']=json.loads(prompt);log['prompt_characters']=len(prompt)
-    stop=threading.Event();start=monotonic();metric_start=len(getattr(llm,'call_metrics',[]))
+    from .def_telemetry import model_metrics
+    stop=threading.Event();start=monotonic();metric_start=len(model_metrics(llm))
     def heartbeat():
         while not stop.wait(15):progress(f'Rubric: compact feedback inference active ({int(monotonic()-start)}s elapsed; completion unknown).')
     worker=threading.Thread(target=heartbeat,daemon=True);worker.start()
     try:wire=llm.chat_json(SYSTEM,prompt,FeedbackRepair,temperature=0.0,seed=seed)
     finally:
         stop.set();worker.join();log['inference_seconds']=round(monotonic()-start,4)
-    log['ollama_metrics']=getattr(llm,'call_metrics',[])[metric_start:]
+        log['ollama_metrics']=model_metrics(llm)[metric_start:]
     log['model_response']=wire.model_dump(mode='json')
     try:updated,status=apply_repair(bundle,rubric,decisions,cid,draft,wire)
     except ValueError as exc:
