@@ -320,7 +320,7 @@ def build_evidence(evaluation_path: Path, *, acknowledge_imported=False, loader=
                 ['Reviewed scenario only; never establishes whole-route or exact planned-test coverage.'],{'scope':'REVIEWED_SCENARIO_ONLY','check_id':check,'suite':kind,'outcome':outcome,'commit_sha':commit,'observations':[f'/suites/{s}/observations/{o}' for s,o,_,_ in matches],'target':safe_target(row.get('target')),'expected_assertions':safe_assertions(row.get('expected_assertions')),'observation_details':observation_details(suites,matches,legacy_l=legacy_l)})
     if not legacy_l and 'summarizer' in raws and extraction=='COMPLETE':
         from .hardening import grounded_summary
-        observations['summarizer']['grounded_summary']=grounded_summary(text, legacy_l1=legacy_l1, layout_sections=modern, heading_lines=layout.heading_lines if layout is not None else None)
+        observations['summarizer']['grounded_summary']=grounded_summary(text, legacy_l1=legacy_l1, layout_sections=modern, heading_lines=layout.heading_lines if layout is not None else None,summary_upgrade=upgrade=='C2D')
         observations['summarizer']['summary_display_method']='EXTRACTIVE_REPORT_CLAIMS'
     if not legacy_l and 'executioner' in raws:
         ex=observations['executioner'];raw=raws['executioner']

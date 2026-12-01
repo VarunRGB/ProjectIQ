@@ -179,7 +179,7 @@ def display_feedback(bundle,c,refs,feedback):
     return feedback
 
 
-def grounded_summary(text, *, legacy_l1=False, layout_sections=False, heading_lines=None):
+def grounded_summary(text, *, legacy_l1=False, layout_sections=False, heading_lines=None, summary_upgrade=False):
     """Extractive fallback: exact source sentences only, no evaluator instructions.
 
     Selection is deterministic and bounded; it does not claim independent truth.
@@ -194,6 +194,9 @@ def grounded_summary(text, *, legacy_l1=False, layout_sections=False, heading_li
         chunks=layout_chunks(text,heading_lines=heading_lines)
     else:
         chunks=section_chunks(text)
+    if summary_upgrade:
+        from ..c2_summary import summary_v2
+        return summary_v2(text,chunks) or {'summary':'No sufficiently substantive complete sentences were identified for an automatic summary.','key_points':[]}
     for _,_,part,section in chunks:
         body=part.strip();h=section.strip()
         if h and body.startswith(h):body=body[len(h):].strip()

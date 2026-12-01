@@ -95,7 +95,7 @@ def collect(*, submission: Submission, report_bytes: bytes, out: Path, mode: str
     from projectiq_documents.profile import MARKER, MARKER_BYTES
     write_new(out/MARKER,MARKER_BYTES)
     from .c2_profile import MARKER as UPGRADE_MARKER, marker_bytes
-    write_new(out/UPGRADE_MARKER,marker_bytes('C2C'))
+    write_new(out/UPGRADE_MARKER,marker_bytes('C2D'))
     
     from .ieee_integration import run_ieee_check
 
@@ -167,7 +167,7 @@ def live_sources(submission, *, references: Path|None=None, agents=AGENTS, rubri
             print('summarizer: grounded extractive summary (no legacy judge or model request)',flush=True)
             write_new(out/'ollama_release.json',json_bytes({'status':'NOT_USED'}))
             return {'result_kind':'SUMMARY_ONLY','name':report.name,'model':'grounded-extractive-L1',
-                    'summary':grounded_summary(text,layout_sections=True),'word_count':len(text.split()),'chunks':1,
+                    'summary':grounded_summary(text,layout_sections=True,summary_upgrade=True),'word_count':len(text.split()),'chunks':1,
                     'elapsed_s':round(perf_counter()-start,4),'collector_resource_lifecycle':{'ollama_release':'NOT_USED'}}
         from projectiq_summarizer.config import Settings
         from projectiq_summarizer.llm import OllamaClient

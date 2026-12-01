@@ -232,10 +232,10 @@ def _to_lines(parts: list[_Piece], page: int, in_refs=False) -> tuple[list[Line]
     return out,in_refs
 
 
-def extract_pdf(path: str | Path) -> LayoutDocument:
+def extract_pdf(path: str | Path | bytes) -> LayoutDocument:
     import fitz
     lines=[];links=[];warnings=[];total=0
-    with fitz.open(str(path)) as doc:
+    with (fitz.open(stream=bytes(path),filetype='pdf') if isinstance(path,(bytes,bytearray)) else fitz.open(str(path))) as doc:
         if doc.needs_pass:raise ValueError('PDF_PASSWORD_REQUIRED')
         if len(doc)>MAX_PAGES:raise ValueError('PDF_PAGE_LIMIT')
         count=len(doc)
