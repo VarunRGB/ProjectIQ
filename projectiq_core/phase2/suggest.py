@@ -183,7 +183,12 @@ def prepare(bundle, rubric, *, criterion_ids=None, existing=None, max_chars=1800
                 slots['RESEARCH_RECORD']=positive
                 if conflicts:
                     slots['RESEARCH_CONFLICT']=conflicts
-                    request[-1]['description']+=' Assess verified linked source use and actual literature discussion. Explicitly cite and disclose the metadata conflict; unresolved sources cannot count as verified. Background support is not proof of adoption. Review is provisional.'
+                    if enabled(bundle,'C3A'):
+                        from ..c3_hybrid import conflict_notice
+                        request[-1]['deterministic_disclosure']=conflict_notice(bundle)
+                        request[-1]['description']+=' Assess verified linked source use and actual literature discussion. Cite a conflict and do not count it as verified. The application discloses all recorded conflicts separately. Background support is not proof of adoption.'
+                    else:
+                        request[-1]['description']+=' Assess verified linked source use and actual literature discussion. Explicitly cite and disclose the metadata conflict; unresolved sources cannot count as verified. Background support is not proof of adoption. Review is provisional.'
         if hardening.active(bundle) and focus(c)=='FUNCTIONAL':
             groups=defaultdict(list)
             for alias,e in zip(candidate_aliases,best):
@@ -257,8 +262,13 @@ def propose(bundle,rubric,llm,*,criterion_ids=None,existing=None,max_chars=18000
             while not stop.wait(15):
                 progress(f'Rubric: local inference active ({int(monotonic()-started)}s elapsed; completion unknown).')
         worker=threading.Thread(target=heartbeat,daemon=True);worker.start()
+        from ..c2_profile import enabled
+        system=SYSTEM
+        if enabled(bundle,'C3B'):
+            from ..c3_hybrid import PROPOSAL_SYSTEM
+            system=PROPOSAL_SYSTEM
         try:
-            wire=llm.chat_json(SYSTEM+(' Correct the specified previous validation error; choose supporting references without inventing facts.' if recovery_codes else ''),prompt,schema,temperature=0.0,seed=seed)
+            wire=llm.chat_json(system+(' Correct the specified previous validation error; choose supporting references without inventing facts.' if recovery_codes else ''),prompt,schema,temperature=0.0,seed=seed)
         finally:
             stop.set();worker.join()
         log['model_response']=wire.model_dump(mode='json')
@@ -293,6 +303,11 @@ def propose(bundle,rubric,llm,*,criterion_ids=None,existing=None,max_chars=18000
                         msg=str(exc)
                         code=msg if re.fullmatch(r'[A-Z_]{1,80}',msg) else 'INVALID_DECISION_CONTRACT'
             if code:
+                from ..c2_profile import enabled
+                if enabled(bundle,'C3B'):
+                    from ..c3_hybrid import repair_candidate
+                    draft=repair_candidate(item,mapped if item is not None and cid not in duplicates else [],code)
+                    if draft:log.setdefault('repair_candidates',{})[cid]=draft
                 d=_defer(cid,'Model proposal rejected: '+code+'. See private proposal diagnostics.')
                 details[cid]['code']=code
             else:
@@ -309,7 +324,7 @@ _RECOVERABLE=frozenset({'MISSING_MODEL_DECISION','DUPLICATE_MODEL_DECISION','EVI
     'DUPLICATE_EVIDENCE_REFERENCE','MISSING_RUBRIC_LEVEL','UNKNOWN_RUBRIC_LEVEL','SCORE_REQUIRES_EVIDENCE',
     'INVALID_DEFER_SHAPE','INVALID_DECISION_CONTRACT','EVIDENCE_COVERAGE_NOT_MET','DUPLICATE_SOURCE_COVERAGE',
     'STRUCTURED_FEEDBACK_REQUIRED','MINOR_FINDINGS_ONLY','UNSUPPORTED_OBSERVED_FAILURE','UNSUPPORTED_QUOTATION',
-    'UNSUPPORTED_RUNTIME_EXPLOIT_CLAIM','EMPTY_STRUCTURED_FEEDBACK','AMBIGUOUS_RUNTIME_EVIDENCE','RESEARCH_REFERENCE_EVIDENCE_REQUIRED','RESEARCH_REPORT_EVIDENCE_IRRELEVANT','RESEARCH_FEEDBACK_OFF_TOPIC','DESIGN_CITATION_NOT_SUBSTANTIVE','TEST_PLAN_CITATION_REQUIRED','NEGATIVE_CHECK_CONTRADICTION','LIMITATION_CONTRADICTION','TEST_STRATEGY_CONTRADICTION','IMPLEMENTATION_QUALITY_CITATION_REQUIRED','RUNTIME_SCOPE_NOT_REPRESENTED','MATERIAL_RUNTIME_FAILURE_NOT_CITED','REQUIREMENTS_MAPPING_NOT_ESTABLISHED','VERIFIED_RELEVANT_SOURCE_CITATION_REQUIRED','LITERATURE_REVIEW_CONTRADICTION','UNSPECIFIED_REPLICATION_REQUIREMENT','SCOPE_PENALTY_NOT_IN_RUBRIC','UNSPECIFIED_MISSING_COMPONENTS','RESEARCH_CONFLICT_CITATION_REQUIRED','RESEARCH_CONFLICT_DISCLOSURE_REQUIRED','REPORT_DIVERSITY_REQUIRED','VAGUE_UNSUPPORTED_LIMITATION','RUBRIC_DESCRIPTOR_REPEATED_AS_FEEDBACK'})
+    'UNSUPPORTED_RUNTIME_EXPLOIT_CLAIM','EMPTY_STRUCTURED_FEEDBACK','AMBIGUOUS_RUNTIME_EVIDENCE','RESEARCH_REFERENCE_EVIDENCE_REQUIRED','RESEARCH_REPORT_EVIDENCE_IRRELEVANT','RESEARCH_FEEDBACK_OFF_TOPIC','DESIGN_CITATION_NOT_SUBSTANTIVE','TEST_PLAN_CITATION_REQUIRED','NEGATIVE_CHECK_CONTRADICTION','LIMITATION_CONTRADICTION','TEST_STRATEGY_CONTRADICTION','IMPLEMENTATION_QUALITY_CITATION_REQUIRED','RUNTIME_SCOPE_NOT_REPRESENTED','MATERIAL_RUNTIME_FAILURE_NOT_CITED','REQUIREMENTS_MAPPING_NOT_ESTABLISHED','VERIFIED_RELEVANT_SOURCE_CITATION_REQUIRED','LITERATURE_REVIEW_CONTRADICTION','UNSPECIFIED_REPLICATION_REQUIREMENT','SCOPE_PENALTY_NOT_IN_RUBRIC','UNSPECIFIED_MISSING_COMPONENTS','RESEARCH_CONFLICT_CITATION_REQUIRED','RESEARCH_CONFLICT_DISCLOSURE_REQUIRED','REPORT_DIVERSITY_REQUIRED','VAGUE_UNSUPPORTED_LIMITATION','RUBRIC_DESCRIPTOR_REPEATED_AS_FEEDBACK','FEEDBACK_NEEDS_GROUNDED_DETAIL','RESEARCH_VERIFICATION_CONTRADICTION'})
 
 
 def recover_rejected(bundle,rubric,llm,decisions,log,*,max_chars=18000,seed=42,progress=lambda _:None):
@@ -322,6 +337,17 @@ def recover_rejected(bundle,rubric,llm,decisions,log,*,max_chars=18000,seed=42,p
         retry={};retries.append({'criterion_id':cid,'original_code':code,'diagnostics':retry})
         progress(f'Rubric: one targeted recovery for {cid} ({code})')
         try:
+            from ..c2_profile import enabled
+            from ..c3_hybrid import NARRATIVE_CODES
+            if enabled(bundle,'C3C') and code in NARRATIVE_CODES:
+                from ..c3_recovery import recover_feedback
+                draft=log.get('repair_candidates',{}).get(cid)
+                if not draft:
+                    retries[-1]['status']='COMPACT_REPAIR_DRAFT_UNAVAILABLE';continue
+                decisions,status=recover_feedback(bundle,rubric,llm,decisions,cid,draft,retry,max_chars=max_chars,seed=seed,progress=progress)
+                retries[-1]['status']=status
+                # Never follow a failed compact repair with another full model call.
+                continue
             updated=propose(bundle,rubric,llm,criterion_ids=[cid],existing=decisions,retry_deferred=True,
                 max_chars=max_chars,seed=seed,diagnostics=retry,progress=progress,recovery_codes={cid:code})
         except (ValueError,RuntimeError,OSError) as exc:

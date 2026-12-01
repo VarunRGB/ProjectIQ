@@ -320,8 +320,14 @@ def build_evidence(evaluation_path: Path, *, acknowledge_imported=False, loader=
                 ['Reviewed scenario only; never establishes whole-route or exact planned-test coverage.'],{'scope':'REVIEWED_SCENARIO_ONLY','check_id':check,'suite':kind,'outcome':outcome,'commit_sha':commit,'observations':[f'/suites/{s}/observations/{o}' for s,o,_,_ in matches],'target':safe_target(row.get('target')),'expected_assertions':safe_assertions(row.get('expected_assertions')),'observation_details':observation_details(suites,matches,legacy_l=legacy_l)})
     if not legacy_l and 'summarizer' in raws and extraction=='COMPLETE':
         from .hardening import grounded_summary
-        observations['summarizer']['grounded_summary']=grounded_summary(text, legacy_l1=legacy_l1, layout_sections=modern, heading_lines=layout.heading_lines if layout is not None else None,summary_upgrade=upgrade=='C2D')
+        observations['summarizer']['grounded_summary']=grounded_summary(text, legacy_l1=legacy_l1, layout_sections=modern, heading_lines=layout.heading_lines if layout is not None else None,summary_upgrade=upgrade in ('C2D','C3A','C3B','C3C','C3D'))
         observations['summarizer']['summary_display_method']='EXTRACTIVE_REPORT_CLAIMS'
+        if upgrade=='C3D':
+            from ..c3_hybrid import matched_summary
+            native=matched_summary(raws.get('summarizer'),text,suspect)
+            if native is not None:
+                observations['summarizer']['grounded_summary']=native
+                observations['summarizer']['summary_display_method']='MATCHED_NATIVE_EXTRACTIVE_REPORT_CLAIMS'
     if not legacy_l and 'executioner' in raws:
         ex=observations['executioner'];raw=raws['executioner']
         ex['unavailable_suites']=[{'suite':clip(s.get('kind'),80),'state':clip(s.get('state'),80),'reason':clip(s.get('reuse_refusal') or s.get('reason') or s.get('vm_preflight_reason') or s.get('result_status'),160)} for s in rows(raw.get('suites')) if isinstance(s,dict) and s.get('state') not in ('PASS','FAIL')]

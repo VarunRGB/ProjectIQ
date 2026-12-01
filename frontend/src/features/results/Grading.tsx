@@ -61,7 +61,7 @@ function CriterionCard({ c, crit, vm, onOpen, onQuickApprove }: { c: RecomputedC
         )}
         {c.status !== 'UNASSESSED' && c.status !== 'EXCLUDED' && (c.feedback ? <FeedbackList f={c.feedback} /> : <p className="small mt">{reasonText(c.reason)}</p>)}
         {c.status === 'EXCLUDED' && <p className="small muted mt">{c.reason} Its weight is shared among the applicable criteria.</p>}
-        {c.review_flags.map((f) => <p key={f} className="small c-warn" style={{ margin: '8px 0 0' }}>{FLAG_TEXT[f] ?? humanize(f)}</p>)}
+        {c.review_flags.map((f) => <p key={f} className="small c-warn" style={{ margin: '8px 0 0' }}>{f.startsWith('Research metadata conflicts:') ? f : (FLAG_TEXT[f] ?? humanize(f))}</p>)}
         {t && (
           <div className="remark">
             <div className="who">{t.basis === 'APPROVED_PROPOSAL' ? 'You approved the AI proposal' : t.basis === 'OVERRIDE' ? `You changed the AI proposal${c.proposal?.level_id ? ` from ${crit.levels.find((l) => l.id === c.proposal?.level_id)?.label}` : ''}` : 'You scored this criterion'}</div>
@@ -200,7 +200,7 @@ function ReviewDrawer({ vm, c, crit, onClose, onSaved, caps, reload }: { vm: Vie
               <span className="tiny muted">Proposed from cited evidence; not a mark until approved</span>
             </div>
             <FeedbackList f={vm.rec.result.assessment.criteria.find((x) => x.id === c.id)?.feedback ?? null} />
-            {c.review_flags.map((f) => <p key={f} className="small c-warn" style={{ margin: '8px 0 0' }}>{FLAG_TEXT[f] ?? humanize(f)}</p>)}
+            {c.review_flags.map((f) => <p key={f} className="small c-warn" style={{ margin: '8px 0 0' }}>{f.startsWith('Research metadata conflicts:') ? f : (FLAG_TEXT[f] ?? humanize(f))}</p>)}
           </div>
         </section>
       )}

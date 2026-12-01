@@ -136,6 +136,10 @@ def validate(bundle,c,level,refs,rationale,feedback):
             if not coverage_ok(refs,coverage_groups(c,allowed,facts)):raise ValueError('REPORT_DIVERSITY_REQUIRED')
         error=feedback_error(c,level,feedback,refs)
         if error:raise ValueError(error)
+        if enabled(bundle,'C3B'):
+            from ..c3_hybrid import narrative_error
+            error=narrative_error(c,feedback,refs)
+            if error:raise ValueError(error)
     if f=='DESIGN' and level.fraction>0 and not ids.intersection(facts['design_description']):raise ValueError('DESIGN_CITATION_NOT_SUBSTANTIVE')
     if f=='TEST_STRATEGY':
         prose=' '.join([rationale]+([feedback.strength,feedback.limitation] if feedback else []))
@@ -155,7 +159,12 @@ def validate(bundle,c,level,refs,rationale,feedback):
         from ..c2_profile import enabled
         if enabled(bundle,'C2B') and r['mismatch_ids']:
             if not ids.intersection(r['mismatch_ids']):raise ValueError('RESEARCH_CONFLICT_CITATION_REQUIRED')
-            if not re.search(r'\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b[^.!?]{0,80}\b(?:conflict\w*|mismatch\w*|differ\w*|incorrect|discrepanc\w*)\b|\b(?:conflict\w*|mismatch\w*|incorrect|discrepanc\w*)\b[^.!?]{0,80}\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b',prose,re.I):raise ValueError('RESEARCH_CONFLICT_DISCLOSURE_REQUIRED')
+            if enabled(bundle,'C3A'):
+                from ..c3_hybrid import conflict_notice, blanket_verification_claim
+                if not conflict_notice(bundle):raise ValueError('RESEARCH_CONFLICT_DISCLOSURE_UNAVAILABLE')
+                if blanket_verification_claim(prose):raise ValueError('RESEARCH_VERIFICATION_CONTRADICTION')
+            else:
+                if not re.search(r'\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b[^.!?]{0,80}\b(?:conflict\w*|mismatch\w*|differ\w*|incorrect|discrepanc\w*)\b|\b(?:conflict\w*|mismatch\w*|incorrect|discrepanc\w*)\b[^.!?]{0,80}\b(?:doi|metadata|bibliograph\w*|citation|identity|reference)\b',prose,re.I):raise ValueError('RESEARCH_CONFLICT_DISCLOSURE_REQUIRED')
         if r['literature_review'] and re.search(r'\b(?:no|lacks?|missing|without)\s+(?:a\s+)?literature review\b|literature review (?:is )?absent',prose,re.I):raise ValueError('LITERATURE_REVIEW_CONTRADICTION')
         if re.search(r'\b(?:must|should|required to)\s+(?:replicate|reproduce)\b',prose,re.I) and 'replicat' not in c.description.lower() and 'reproduc' not in c.description.lower():raise ValueError('UNSPECIFIED_REPLICATION_REQUIREMENT')
     if c.id=='problem_scope' and re.search(r'\b(?:not a production|only a prototype|merely a prototype)\b',prose,re.I) and 'production' not in c.description.lower():raise ValueError('SCOPE_PENALTY_NOT_IN_RUBRIC')

@@ -1,7 +1,7 @@
 """Immutable opt-in revision of evidence policy per newly collected run."""
 from pathlib import Path
 MARKER='assessment_upgrade.json'
-ORDER=('C2B','C2C','C2D')
+ORDER=('C2B','C2C','C2D','C3A','C3B','C3C','C3D')
 
 def marker_bytes(version):
     if version not in ORDER:raise ValueError('UNKNOWN_ASSESSMENT_UPGRADE')
