@@ -49,14 +49,14 @@ export default function ResearchTab({ vm }: { vm: ViewModel }) {
       <div className="grid g3 mt-l">
         <section className="panel" style={{ marginTop: 0 }}>
           <h3>Identity verification</h3>
-          <div className="row mt" style={{ gap: 18, flexWrap: 'nowrap' }}>
+          <div className="row mt" style={{ gap: 18 }}>
             <Donut size={110} parts={Object.entries(vc).map(([k, v]) => ({ value: v as number, tone: (VTONE[k] ?? 'muted') as any, label: RESEARCH_VERIFICATION[k]?.label ?? k }))} center={`${vc.verified ?? 0}/${p1.reference_entries}`} sub="verified" />
             <Legend parts={Object.entries(vc).map(([k, v]) => ({ value: v as number, tone: (VTONE[k] ?? 'muted') as any, label: RESEARCH_VERIFICATION[k]?.label ?? humanize(k) }))} />
           </div>
         </section>
         <section className="panel" style={{ marginTop: 0 }}>
           <h3>Relevance to the project</h3>
-          <div className="row mt" style={{ gap: 18, flexWrap: 'nowrap' }}>
+          <div className="row mt" style={{ gap: 18 }}>
             <Donut size={110} parts={Object.entries(rc).map(([k, v]) => ({ value: v as number, tone: (RTONE[k] ?? 'muted') as any, label: RESEARCH_RELEVANCE[k]?.label ?? k }))} center={String((rc.directly_relevant ?? 0) + (rc.methodologically_relevant ?? 0))} sub="strong links" />
             <Legend parts={Object.entries(rc).sort((a, b) => (RESEARCH_RELEVANCE[a[0]]?.rank ?? 9) - (RESEARCH_RELEVANCE[b[0]]?.rank ?? 9)).map(([k, v]) => ({ value: v as number, tone: (RTONE[k] ?? 'muted') as any, label: RESEARCH_RELEVANCE[k]?.label ?? humanize(k) }))} />
           </div>

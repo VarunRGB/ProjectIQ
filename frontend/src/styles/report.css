@@ -1,9 +1,9 @@
 /* Printable evaluation report. On screen it looks like A4 sheets; in print it is plain pages. */
-.r-wrap { background: #e9ecf1; min-height: 100vh; padding: 0 0 60px; }
+.r-wrap { background: var(--paper); min-height: 100vh; padding: 0 0 60px; }
 .r-toolbar { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.r-draftnote { max-width: 210mm; margin: 14px auto 0; font-size: 13px; color: var(--warn); background: var(--warn-bg); border: 1px solid #f0d6a8; border-radius: 6px; padding: 8px 12px; }
-.r-doc { position: relative; max-width: 210mm; margin: 18px auto; background: #fff; padding: 20mm 18mm 16mm; box-shadow: 0 4px 24px rgba(29,43,83,0.12); font-family: var(--sans); font-size: 10.5pt; line-height: 1.5; color: #1f2633; }
-.r-doc.draft::before { content: 'DRAFT'; position: absolute; top: 90mm; left: 50%; transform: translateX(-50%) rotate(-24deg); font: 700 120px var(--serif); color: rgba(154, 91, 6, 0.06); pointer-events: none; letter-spacing: 0.1em; }
+.r-draftnote { max-width: 210mm; margin: 14px auto 0; font-size: 13px; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 6px; padding: 8px 12px; }
+.r-doc { position: relative; max-width: 210mm; margin: 18px auto; background: #fff; padding: 20mm 18mm 16mm; box-shadow: 0 4px 24px rgba(44,61,110,0.12); font-family: var(--sans); font-size: 10.5pt; line-height: 1.5; color: var(--text); }
+.r-doc.draft::before { content: 'DRAFT'; position: absolute; top: 90mm; left: 50%; transform: translateX(-50%) rotate(-24deg); font: 700 120px var(--serif); color: rgba(163,91,0, 0.06); pointer-events: none; letter-spacing: 0.1em; }
 .r-doc h1 { font-size: 24pt; line-height: 1.15; margin: 6px 0 4px; }
 .r-doc h2 { font-size: 14.5pt; margin: 0 0 6px; display: flex; gap: 10px; align-items: baseline; border-bottom: 1.5px solid var(--ink); padding-bottom: 4px; }
 .r-doc h3 { font-size: 12pt; }
@@ -46,7 +46,7 @@
 .r-doc .ledger-bar { height: 22px; }
 .r-doc .ledger-labels, .r-doc .legend { display: none; }
 .r-small { font-size: 8.8pt; color: var(--muted); }
-.r-note { font-size: 9.5pt; color: #5c3b06; background: var(--warn-bg); border-left: 3px solid var(--warn); padding: 5px 9px; margin: 8px 0; }
+.r-note { font-size: 9.5pt; color: #6b3d00; background: var(--warn-bg); border-left: 3px solid var(--warn); padding: 5px 9px; margin: 8px 0; }
 .r-crit { border-top: 1px solid var(--line); padding: 12px 0 10px; break-inside: avoid; }
 .r-crit-head { display: flex; justify-content: space-between; gap: 14px; }
 .r-crit-mark { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 34mm; }
@@ -64,7 +64,7 @@
 .r-ev-item:first-of-type { border-top: 0; }
 .r-ev-kind { font-weight: 700; color: var(--ink-2); font-size: 8pt; }
 .r-ev-src { color: var(--muted); }
-.r-quote { font-family: var(--serif); font-style: italic; color: #2a3140; }
+.r-quote { font-family: var(--serif); font-style: italic; color: var(--text); }
 .r-serif { font-family: var(--serif); font-size: 10.5pt; }
 .r-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
 .r-two ul { padding-left: 16px; margin: 0; }

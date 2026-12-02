@@ -30,7 +30,7 @@ export function useCountUp(target: number | null, ms = 1100): number {
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'pencil' | 'ink' | 'muted';
 export const TONE_COLOR: Record<Tone, string> = {
-  good: '#1d7a4a', warn: '#c27c12', bad: '#b02a22', info: '#24609f', pencil: '#6750b0', ink: '#0b7466', muted: '#9aa3b5',
+  good: '#1f7a4c', warn: '#d98e1c', bad: '#b4231a', info: '#34508f', pencil: '#6b7890', ink: '#13806f', muted: '#a3abba',
 };
 
 /** Higher is better: green / amber / red. */
@@ -62,7 +62,7 @@ export function Ring({ value, max = 100, size = 96, stroke = 9, tone, label, sub
   return (
     <figure className="ring" style={{ width: size }} title={title} aria-label={`${label ?? ''} ${pct === null ? 'not available' : shown}`.trim()}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={pct === null ? '#e7eaf0' : '#eceff4'} strokeWidth={stroke}
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={pct === null ? '#e6e9ef' : '#eceff4'} strokeWidth={stroke}
           strokeDasharray={pct === null ? '3 5' : undefined} />
         {pct !== null && (
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
@@ -70,7 +70,7 @@ export function Ring({ value, max = 100, size = 96, stroke = 9, tone, label, sub
             transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         )}
         <text x="50%" y="50%" textAnchor="middle" dominantBaseline="central" className="ring-num"
-          style={{ fontSize: size * (shown.length > 5 ? 0.19 : shown.length >= 4 ? 0.22 : 0.25), fill: pct === null ? '#8a92a6' : '#1d2b53' }}>{shown}</text>
+          style={{ fontSize: size * (shown.length > 5 ? 0.19 : shown.length >= 4 ? 0.22 : 0.25), fill: pct === null ? '#8a92a6' : '#2c3d6e' }}>{shown}</text>
       </svg>
       {(label || sub) && <figcaption>{label && <strong>{label}</strong>}{sub && <span>{sub}</span>}</figcaption>}
     </figure>
@@ -111,9 +111,9 @@ export function Gauge({ value, size = 230, label, caption, bands = [[10, 'good']
         })}
         {needle !== null && (() => {
           const [nx, ny] = pt(needle, r - sw * 1.1);
-          return <g><line x1={cx} y1={cy} x2={nx} y2={ny} stroke="#1d2b53" strokeWidth={3} strokeLinecap="round" /><circle cx={cx} cy={cy} r={size * 0.035} fill="#1d2b53" /></g>;
+          return <g><line x1={cx} y1={cy} x2={nx} y2={ny} stroke="#2c3d6e" strokeWidth={3} strokeLinecap="round" /><circle cx={cx} cy={cy} r={size * 0.035} fill="#2c3d6e" /></g>;
         })()}
-        <text x={cx} y={cy + r * 0.85} textAnchor="middle" style={{ font: `600 ${size * 0.13}px var(--serif)`, fill: value === null ? '#8a92a6' : '#1d2b53' }}>
+        <text x={cx} y={cy + r * 0.85} textAnchor="middle" style={{ font: `600 ${size * 0.13}px var(--serif)`, fill: value === null ? '#8a92a6' : '#2c3d6e' }}>
           {value === null ? 'n/a' : `${anim.toFixed(value % 1 ? 1 : 0)}${unit}`}
         </text>
       </svg>
@@ -140,8 +140,8 @@ export function Donut({ parts, size = 120, stroke = 16, center, sub }: {
             strokeDasharray={`${Math.max(0, len - 2)} ${c}`} strokeDashoffset={-acc * k} transform={`rotate(-90 ${size / 2} ${size / 2})`} />;
           acc += (p.value / total) * c; return el;
         })}
-        <text x="50%" y={sub ? '45%' : '50%'} textAnchor="middle" dominantBaseline="central" className="ring-num" style={{ fontSize: size * 0.22, fill: '#1d2b53' }}>{center ?? total}</text>
-        {sub && <text x="50%" y="63%" textAnchor="middle" dominantBaseline="central" style={{ font: `500 ${size * 0.09}px var(--sans)`, fill: '#5f6880' }}>{sub}</text>}
+        <text x="50%" y={sub ? '45%' : '50%'} textAnchor="middle" dominantBaseline="central" className="ring-num" style={{ fontSize: size * 0.22, fill: '#2c3d6e' }}>{center ?? total}</text>
+        {sub && <text x="50%" y="63%" textAnchor="middle" dominantBaseline="central" style={{ font: `500 ${size * 0.09}px var(--sans)`, fill: '#5a6477' }}>{sub}</text>}
       </svg>
     </figure>
   );

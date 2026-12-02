@@ -1,4 +1,4 @@
-import { Badge, Empty, fmtDate, shortSha } from '../../components/ui';
+import { Badge, Empty, shortSha } from '../../components/ui';
 import { AGENT_INFO, humanize } from '../../lib/labels';
 import type { ViewModel } from '../../lib/viewModel';
 import type { AgentName } from '../../api/types';
@@ -11,9 +11,8 @@ export default function ActivityTab({ vm }: { vm: ViewModel }) {
         <h2>Your review history</h2>
         {!h.length && <Empty title="No decisions yet">Approvals, overrides and rubric changes will appear here.</Empty>}
         <ul className="log" style={{ listStyle: 'none', padding: 0, marginTop: 12, maxHeight: 'none' }}>
-          {h.map((x, i) => <li key={i}><span className="t">{new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span>{x.summary}<div className="tiny muted">{fmtDate(x.at)}</div></span></li>)}
+          {h.map((x, i) => <li key={i}><span>{x.summary}</span></li>)}
         </ul>
-        <p className="tiny muted mt">Teacher-reviewed is a local status, not authenticated institutional approval.</p>
       </section>
       <section className="panel" style={{ marginTop: 0 }}>
         <h2>Run record</h2>
@@ -33,10 +32,6 @@ export default function ActivityTab({ vm }: { vm: ViewModel }) {
         {Object.keys(r.decision_reuse.dropped_decisions).length > 0 && (
           <><h4 className="mt-l">Decisions not carried over</h4><ul className="small">{Object.entries(r.decision_reuse.dropped_decisions).map(([k, v]) => <li key={k}>{k}: {humanize(v)}</li>)}</ul></>
         )}
-        <h4 className="mt-l">Artifacts</h4>
-        <ul className="small" style={{ paddingLeft: 18 }}>{Object.entries(r.artifacts).map(([k, v]) => <li key={k}>{humanize(k)}: <code>{v}</code></li>)}</ul>
-        <h4 className="mt-l">Evaluation limitations</h4>
-        <ul className="small muted" style={{ paddingLeft: 18, marginBottom: 0 }}>{r.limitations.map((l, i) => <li key={i}>{l}</li>)}</ul>
       </section>
     </div>
   );

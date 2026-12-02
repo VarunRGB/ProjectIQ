@@ -48,7 +48,7 @@ function FlowArrow({ state }: { state: 'idle' | 'active' | 'done' }) {
       <svg width="20" height="34" viewBox="0 0 20 34">
         <line className="track" x1="10" y1="0" x2="10" y2="26" strokeWidth="3" strokeLinecap="round" />
         <line className="stream" x1="10" y1="0" x2="10" y2="26" strokeWidth="3" strokeLinecap="round" />
-        <path d="M4 24 L10 32 L16 24" fill="none" stroke={state === 'idle' ? '#d6dbe5' : state === 'done' ? '#0b7466' : '#24609f'} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M4 24 L10 32 L16 24" fill="none" stroke={state === 'idle' ? '#c8cfda' : state === 'done' ? '#13806f' : '#34508f'} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </div>
   );

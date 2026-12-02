@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { ObservationTable } from '../../components/EvidenceCard';
 import { FunctionalPanel } from './FunctionalEvidence';
 import { evaluationModeLabel } from '../../lib/facultyExperience';
-import { AgentStatusBadge, Badge, Callout, Empty, Fact, HBar, More, OutcomeBadge, SourceLoc, Tip, shortSha } from '../../components/ui';
+import { AgentStatusBadge, Badge, Callout, Empty, Fact, HBar, More, OutcomeBadge, Pager, SourceLoc, SubNav, Tip, shortSha, usePaged } from '../../components/ui';
 import { DIAG_CATEGORY, OWNER_INFO, TEST_OUTCOME, TEST_REASON, humanize, type Tone } from '../../lib/labels';
 import type { TestRow, ViewModel } from '../../lib/viewModel';
 import { Donut, Legend, Ring, toneFor } from '../../components/Visuals';
+
+type Section = 'summary' | 'code' | 'tests' | 'diagnosis' | 'quality' | 'limits';
 
 const OUTCOMES = ['PASSED', 'FAILED', 'BLOCKED', 'INCONCLUSIVE', 'NOT_TESTED'];
 const OUT_TONE: Record<string, string> = { PASSED: 'good', FAILED: 'bad', BLOCKED: 'warn', INCONCLUSIVE: 'pencil', NOT_TESTED: 'muted' };
@@ -60,6 +62,7 @@ function TestItem({ t, vm }: { t: TestRow; vm: ViewModel }) {
 export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
   const e = vm.executioner;
   const [filter, setFilter] = useState<string>('ALL');
+  const [section, setSection] = useState<Section>('summary');
   const card = vm.rec.result.agents.executioner;
   if (!e) {
     return <div className="panel"><Empty title="Executioner did not run">{vm.rec.result.submission.repository_url ? 'The agent was not requested for this evaluation.' : 'This is a report-only submission, so there was no repository to inspect or test. Criteria that need source code or test results should be marked not applicable in the rubric.'}</Empty></div>;
@@ -79,8 +82,19 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
   const q = e.quality; const qi = q?.quality ?? {};
   const owners = ['student', 'security', 'environment', 'unsupported', 'evidence'];
   const imported = vm.rec.result.collection_mode === 'IMPORTED';
+  const failedCount = all.filter((t) => t.outcome === 'FAILED').length;
+  const sections: { key: Section; label: string; count?: number; warn?: boolean }[] = [
+    { key: 'summary', label: 'Summary' },
+    { key: 'code', label: 'Code contents' },
+    { key: 'tests', label: demo ? 'Reviewed matrix' : 'Tests', count: all.length, warn: failedCount > 0 },
+    { key: 'diagnosis', label: 'Diagnosis', count: e.diagnoses.length },
+    ...(q ? [{ key: 'quality' as Section, label: 'Code quality', count: q.findings?.length ?? 0 }] : []),
+    { key: 'limits', label: 'Limitations', count: e.limitations.length + e.reviewRequests.length + card.limitations.length },
+  ];
   return (
     <>
+      <SubNav label="Executioner sections" items={sections} value={section} onChange={setSection} />
+      {section === 'summary' && <>
       <section className="panel">
         <div className="panel-head">
           <div><h2>Repository evaluation</h2><p>{pi.overview}</p></div>
@@ -94,7 +108,7 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
         </div>
         {!demo && <div className="grid g3 mt-l">
           {(Object.keys(MODE_INFO) as (keyof typeof MODE_INFO)[]).map((m) => (
-            <div key={m} className="sub" style={!demo && m === e.mode ? { borderColor: 'var(--ink)', background: '#f4f6fb' } : undefined}>
+            <div key={m} className="sub" style={!demo && m === e.mode ? { borderColor: 'var(--ink)', background: 'var(--primary-50)' } : undefined}>
               <div className="row between"><strong>{MODE_INFO[m].title}</strong>{!demo && m === e.mode && <Badge tone="info">This result</Badge>}</div>
               <p className="small muted" style={{ margin: '4px 0 0' }}>{MODE_INFO[m].text}</p>
             </div>
@@ -108,7 +122,8 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
       </section>
 
       {demo && <FunctionalPanel f={demo} />}
-      <section className="panel">
+      </>}
+      {section === 'code' && <section className="panel">
         <div className="panel-head"><div><h2>What the code contains</h2><p>Found by reading the source. Recognised does not mean runnable, and runnable does not mean tested.</p></div></div>
         <div className="grid g2">
           <div>
@@ -116,9 +131,7 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
             <div className="row mt" style={{ gap: 6 }}>
               {(pi.technologies ?? []).map((t: any) => <Tip key={t.name} text={`${humanize(t.category)}, ${String(t.confidence).toLowerCase()} confidence`}><Badge tone={t.confidence === 'HIGH' ? 'info' : 'muted'}>{t.name}</Badge></Tip>)}
             </div>
-            <h4 className="mt-l">Files by language</h4>
-            <div className="mt">{langs.map(([l, n]) => <HBar key={l} label={l} value={n} max={langTotal} tone="info" display={String(n)} />)}</div>
-            <dl className="kv mt-l">
+            <dl className="kv mt-l" style={{ marginTop: 18 }}>
               <dt>Architecture</dt><dd>{humanize(pi.architecture)} <span className="muted small">({String(pi.architecture_confidence).toLowerCase()} confidence)</span></dd>
               <dt>Runtime adapter</dt><dd>{e.card.details.runtime_plan?.adapter ? <code>{e.card.details.runtime_plan.adapter}</code> : <span className="muted">None supported</span>} <span className="small muted">{humanize(e.card.details.runtime_plan?.capability_status)}</span></dd>
               <dt>Existing tests</dt><dd>{pi.existing_tests ?? 0} test file{pi.existing_tests === 1 ? '' : 's'}</dd>
@@ -127,17 +140,19 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
             </dl>
           </div>
           <div>
-            <h4>Feature candidates ({pi.features_discovered ?? 0})</h4>
-            <table className="t mt">
+            <h4>Files by language</h4>
+            <div className="mt">{langs.map(([l, n]) => <HBar key={l} label={l} value={n} max={langTotal} tone="info" display={String(n)} />)}</div>
+          </div>
+        </div>
+        <h4 className="mt-l">Feature candidates ({pi.features_discovered ?? 0})</h4>
+        <div className="table-wrap mt"><table className="t">
               <thead><tr><th>Feature</th><th>Found in</th><th>Confidence</th></tr></thead>
               <tbody>{(pi.features ?? []).map((f: any) => (
                 <tr key={f.name}><td>{f.name}{f.evidence?.[0] && <div><SourceLoc path={f.evidence[0].path} line={f.evidence[0].line} /></div>}</td>
                   <td><Badge tone={f.origin === 'source' ? 'info' : 'muted'}>{f.origin === 'source' ? 'Source code' : f.origin === 'readme' ? 'README only' : humanize(f.origin)}</Badge></td>
                   <td className="small">{humanize(f.confidence)}</td></tr>
               ))}</tbody>
-            </table>
-          </div>
-        </div>
+            </table></div>
         <More summary={`Server endpoints (${pi.server_endpoint_count ?? 0})`}>
           <p className="small muted">Unique path and method records seen in the source. Not verified URLs.</p>
           <div className="table-wrap"><table className="t">
@@ -152,9 +167,9 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
             <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{pi.findings.map((f: any, i: number) => <li key={i}><Badge tone={SEV_TONE[f.severity] ?? 'muted'}>{humanize(f.severity)}</Badge> {f.message} {f.evidence?.[0] && <SourceLoc path={f.evidence[0].path} line={f.evidence[0].line} />}</li>)}</ul>
           </More>
         )}
-      </section>
+      </section>}
 
-      <section className="panel">
+      {section === 'tests' && <section className="panel">
         <div className="panel-head">
           <div><h2>{demo ? 'Legacy reviewed grading matrix' : 'Tests'}</h2><p>{demo ? 'These static specifications are not the automatic route inventory. No reviewed test credit is implied by automatic execution.' : 'Planned tests come from the project; reviewed scenarios come from operator-approved suites. They are counted separately and never added together.'}</p></div>
         </div>
@@ -162,7 +177,7 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
         <div className="grid g2 mt">
           <div className="sub">
             <div className="row between"><h4>Planned tests ({planned.length})</h4><span className="small muted">{executedPlanned} executed</span></div>
-            <div className="row mt" style={{ gap: 22, flexWrap: 'nowrap' }}>
+            <div className="row mt" style={{ gap: 22 }}>
               <Donut parts={OUTCOMES.map((o) => ({ value: pc[o] ?? 0, tone: OUT_TONE[o] as any, label: TEST_OUTCOME[o].label }))} center={String(planned.length)} sub="planned" />
               <Legend parts={OUTCOMES.map((o) => ({ value: pc[o] ?? 0, tone: OUT_TONE[o] as any, label: TEST_OUTCOME[o].label }))} />
               <Ring value={executedPlanned ? pc.PASSED ?? 0 : null} max={executedPlanned || 1} size={86} label="Pass rate" sub={executedPlanned ? 'Of executed tests' : 'Nothing executed'} tone={toneFor(executedPlanned ? ((pc.PASSED ?? 0) / executedPlanned) * 100 : null)} />
@@ -170,7 +185,7 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
           </div>
           <div className="sub">
             <div className="row between"><h4>Reviewed scenarios ({reviewed.length})</h4><Tip text="A reviewed scenario checks one approved behaviour. It does not cover a whole route or every requirement."><span className="small muted">Not full coverage</span></Tip></div>
-            <div className="row mt" style={{ gap: 22, flexWrap: 'nowrap' }}>
+            <div className="row mt" style={{ gap: 22 }}>
               <Donut parts={OUTCOMES.map((o) => ({ value: rc[o] ?? 0, tone: OUT_TONE[o] as any, label: TEST_OUTCOME[o].label }))} center={String(reviewed.length)} sub="scenarios" />
               {reviewed.length ? <Legend parts={OUTCOMES.filter((o) => rc[o]).map((o) => ({ value: rc[o] ?? 0, tone: OUT_TONE[o] as any, label: TEST_OUTCOME[o].label }))} /> : <span className="small muted">None in this run</span>}
             </div>
@@ -198,11 +213,11 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
             return <button key={f} className={`btn sm ${filter === f ? 'primary' : ''}`} onClick={() => setFilter(f)} disabled={!n}>{f === 'ALL' ? 'All' : f === 'REVIEWED' ? 'Reviewed scenarios' : TEST_OUTCOME[f].label} ({n})</button>;
           })}
         </div>
-        <div className="mt">{list.map((t) => <TestItem key={t.scope + t.id} t={t} vm={vm} />)}{!list.length && <Empty title="No tests in this group" />}</div>
+        <TestList list={list} vm={vm} filter={filter} />
         </details>
-      </section>
+      </section>}
 
-      <section className="panel">
+      {section === 'diagnosis' && <section className="panel">
         <div className="panel-head"><div><h2>{demo ? 'Static / reviewed diagnosis' : 'Diagnosis'}</h2><p>Who each issue belongs to. Hypotheses are unproven; a failed check alone does not establish student fault.</p></div></div>
         {!e.diagnoses.length && <Empty title="No diagnoses" />}
         <div className="stack">
@@ -228,9 +243,9 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
             </div>
           ))}
         </div>
-      </section>
+      </section>}
 
-      {q && (
+      {section === 'quality' && q && (
         <section className="panel">
           <div className="panel-head"><div><h2>Code quality</h2><p>Static, heuristic indicator. It is not a grade and never sets marks on its own.</p></div></div>
           <div className="grid g4">
@@ -266,14 +281,25 @@ export default function ExecutionerTab({ vm }: { vm: ViewModel }) {
         </section>
       )}
 
-      <section className="panel">
+      {section === 'limits' && <section className="panel">
         <div className="panel-head"><h2>Limitations of this result</h2></div>
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
           {e.limitations.map((l) => <li key={l}>{demo && l === 'FUNCTIONAL_BEHAVIOR_NOT_EXECUTED' ? 'Legacy reviewed matrix has no executed functional tests; see automatic evidence separately.' : LIMIT_TEXT[l] ?? humanize(l)}</li>)}
           {e.reviewRequests.map((r: any, i: number) => <li key={'r' + i}>Operator review requested: {humanize(r.type)} ({humanize(r.stage)})</li>)}
           {card.limitations.map((l, i) => <li key={'c' + i}>{l}</li>)}
         </ul>
-      </section>
+      </section>}
     </>
+  );
+}
+
+function TestList({ list, vm, filter }: { list: TestRow[]; vm: ViewModel; filter: string }) {
+  const pg = usePaged(list, 8, filter);
+  return (
+    <div className="mt">
+      {pg.rows.map((t) => <TestItem key={t.scope + t.id} t={t} vm={vm} />)}
+      {!list.length && <Empty title="No tests in this group" />}
+      <Pager {...pg} noun="tests" />
+    </div>
   );
 }

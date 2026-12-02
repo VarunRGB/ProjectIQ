@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { backend, type BackendCapabilities } from '../../api';
 import type { Criterion, Evidence, Feedback, Rubric, TeacherDecisionEntry, TeacherReview } from '../../api/types';
 import { EvidenceCard } from '../../components/EvidenceCard';
 import { CoverageMeter, GradeHeadline, SectionRings, segClass } from '../../components/Ledger';
-import { Badge, Callout, CriterionStatusBadge, Drawer, More, Tip } from '../../components/ui';
+import { Badge, Callout, CriterionStatusBadge, Drawer, More, Tip, Snackbar, type SnackMsg } from '../../components/ui';
 import { EVIDENCE_KIND, FLAG_TEXT, engineMessage, humanize, reasonText } from '../../lib/labels';
 import { clone, isResearch, validateRubric } from '../../lib/rubric';
 import { policyChanges, recompute, type RecomputedCriterion } from '../../lib/scoring';
@@ -39,10 +39,9 @@ function FeedbackList({ f }: { f: Feedback | null }) {
   );
 }
 
-function CriterionCard({ c, crit, vm, onOpen, onQuickApprove }: { c: RecomputedCriterion; crit: Criterion; vm: ViewModel; onOpen: () => void; onQuickApprove: () => void }) {
+function CriterionCard({ c, crit, vm, onOpen, onQuickApprove, busy = false }: { c: RecomputedCriterion; crit: Criterion; vm: ViewModel; onOpen: () => void; onQuickApprove: () => void; busy?: boolean }) {
   const t = vm.rec.review.decisions[c.id];
   const pending = vm.rec.review.pendingReassessment.includes(c.id);
-  const kinds = [...new Set(c.evidence_ids.map((id) => vm.evidenceById.get(id)?.kind).filter(Boolean))] as Evidence['kind'][];
   const cls = c.status === 'EXCLUDED' ? 'excluded' : segClass(c);
   const pointsCls = c.status === 'TEACHER_REVIEWED' ? 'ink' : c.status === 'PROPOSED' ? 'pencil' : '';
   return (
@@ -50,13 +49,12 @@ function CriterionCard({ c, crit, vm, onOpen, onQuickApprove }: { c: RecomputedC
       <div style={{ minWidth: 0 }}>
         <div className="row small muted" style={{ gap: 8 }}><span>{humanize(c.group)}</span><span aria-hidden>/</span><span>{c.effective_weight_percent}% of the grade</span>
           {crit.applicability === 'OPTIONAL' && <Badge tone="muted">Optional</Badge>}{isResearch(crit) && <Badge tone="info">Research</Badge>}</div>
-        <h3 style={{ marginTop: 4 }}>{c.title}</h3>
-        <p className="small muted" style={{ margin: '2px 0 0' }}>{crit.description}</p>
+        <h3 style={{ marginTop: 4 }}>{c.title} <Tip text={crit.description} label="What this criterion assesses" /></h3>
         {c.status !== 'EXCLUDED' && <LevelStrip crit={crit} c={c} />}
         {c.status === 'UNASSESSED' && (
           <Callout tone="warn" title={pending ? 'Needs reassessment after your rubric change' : 'Not assessed yet'}>
             {pending ? 'The policy for this criterion changed, so its earlier mark no longer applies. Reassess it with the rubric model or score it yourself.' : reasonText(c.reason)}
-            {' '}It is not counted as zero.
+            {' '}Not counted as zero.
           </Callout>
         )}
         {c.status !== 'UNASSESSED' && c.status !== 'EXCLUDED' && (c.feedback ? <FeedbackList f={c.feedback} /> : <p className="small mt">{reasonText(c.reason)}</p>)}
@@ -70,8 +68,7 @@ function CriterionCard({ c, crit, vm, onOpen, onQuickApprove }: { c: RecomputedC
         )}
         {c.evidence_ids.length > 0 && (
           <div className="f3-evidence">
-            <div className="row tiny muted" style={{ gap: 6 }}>Cites {c.evidence_ids.length} evidence item{c.evidence_ids.length > 1 ? 's' : ''}: {kinds.map((k) => <Badge key={k} tone="muted">{EVIDENCE_KIND[k].label}</Badge>)}</div>
-            <More summary="Inspect cited evidence before approving"><div className="stack">{c.evidence_ids.map((id) => {const ev=vm.evidenceById.get(id); return ev ? <EvidenceCard key={id} e={ev} /> : <p className="small muted" key={id}>Evidence {id} is unavailable in the saved bundle.</p>;})}</div><p className="tiny muted">A citation provides traceability, not proof that the model interpreted it correctly. Review the underlying observation or excerpt.</p></More>
+            <More summary={`See the evidence (${c.evidence_ids.length} ${c.evidence_ids.length === 1 ? 'item' : 'items'})`}><div className="stack">{c.evidence_ids.map((id) => {const ev=vm.evidenceById.get(id); return ev ? <EvidenceCard key={id} e={ev} /> : <p className="small muted" key={id}>Evidence {id} is unavailable in the saved bundle.</p>;})}</div><p className="tiny muted">A citation provides traceability, not proof that the model interpreted it correctly. Review the underlying observation or excerpt.</p></More>
           </div>
         )}
       </div>
@@ -81,9 +78,9 @@ function CriterionCard({ c, crit, vm, onOpen, onQuickApprove }: { c: RecomputedC
           ? <span className="crit-points none">Not assessed</span>
           : <span className={`crit-points ${pointsCls}`}>{fmtPoints(c.earned_points)}<span className="of"> / {fmtPoints(c.max_points)}</span></span>}
         {c.status !== 'EXCLUDED' && c.earned_points === null && <span className="tiny muted">out of {fmtPoints(c.max_points)}</span>}
-        <div className="stack" style={{ gap: 6, marginTop: 'auto', alignItems: 'flex-end' }}>
-          {(c.status === 'PROPOSED' || c.status === 'OBJECTIVE_PROVISIONAL') && <button className="btn approve sm" onClick={onQuickApprove}>Approve</button>}
-          {c.status !== 'EXCLUDED' && <button className="btn sm" onClick={onOpen}>{c.status === 'UNASSESSED' ? 'Assess' : c.status === 'TEACHER_REVIEWED' ? 'Edit decision' : 'Review or change'}</button>}
+        <div className="crit-actions">
+          {c.status !== 'EXCLUDED' && <button className="btn" disabled={busy} onClick={onOpen}>{c.status === 'UNASSESSED' ? 'Assess' : c.status === 'TEACHER_REVIEWED' ? 'Edit decision' : 'Review or change'}</button>}
+          {(c.status === 'PROPOSED' || c.status === 'OBJECTIVE_PROVISIONAL') && <button className="btn approve" disabled={busy} aria-busy={busy} onClick={onQuickApprove}>{busy ? 'Saving…' : 'Approve'}</button>}
         </div>
       </div>
     </article>
@@ -299,23 +296,34 @@ function RubricDrawer({ vm, onClose, onSaved }: { vm: ViewModel; onClose: () => 
 export default function Grading({ vm, setReview, caps, reload }: { vm: ViewModel; setReview: (r: TeacherReview) => void; caps: BackendCapabilities | null; reload: () => void }) {
   const [params, setParams] = useSearchParams();
   const [editRubric, setEditRubric] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [snack, setSnack] = useState<SnackMsg | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const closeSnack = useCallback(() => setSnack(null), []);
   const openId = params.get('criterion');
   const a = vm.assessment;
   const critById = new Map(vm.rubric.criteria.map((c) => [c.id, c]));
   const open = openId ? a.criteria.find((c) => c.id === openId) : null;
-  const saved = (r: TeacherReview, msg?: string) => { setReview(r); if (msg) { setToast(msg); setTimeout(() => setToast(null), 4000); } };
+  const saved = (r: TeacherReview, msg?: string, undo?: () => Promise<void>) => { setReview(r); if (msg) setSnack({ text: msg, action: undo ? { label: 'Undo', run: undo } : undefined }); };
+  // Approvals are reversible: undo removes the teacher decision and the AI proposal shows again.
+  const undoFor = (ids: string[]) => async () => {
+    let r: TeacherReview | null = null;
+    try { for (const cid of ids) r = await backend.clearTeacherDecision(vm.rec.id, cid); }
+    catch (e) { setSnack({ text: `Undo failed: ${engineMessage(e)}`, tone: 'bad' }); return; }
+    if (r) { setReview(r); setSnack({ text: ids.length === 1 ? 'Approval undone.' : `${ids.length} approvals undone.` }); }
+  };
   const proposals = a.criteria.filter((c) => c.status === 'PROPOSED' || c.status === 'OBJECTIVE_PROVISIONAL');
+  const active = a.criteria.filter((c) => c.status !== 'EXCLUDED');
+  const excluded = a.criteria.filter((c) => c.status === 'EXCLUDED');
   const [err, setErr] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const approveAll = async () => {
     if (bulkBusy || !confirm(`Approve ${proposals.length} proposed or provisional criteria? Review their cited evidence first.`)) return;
     setBulkBusy(true);
-    let r: TeacherReview | null = null; let n = 0; setErr(null);
+    let r: TeacherReview | null = null; const done: string[] = []; setErr(null);
     try {
-      for (const c of proposals) { r = await backend.saveTeacherDecision(vm.rec.id, approveEntry(c, critById.get(c.id)!)); n++; }
+      for (const c of proposals) { r = await backend.saveTeacherDecision(vm.rec.id, approveEntry(c, critById.get(c.id)!)); done.push(c.id); }
     } catch (e) { setErr(engineMessage(e)); }
-    if (r) saved(r, `Approved ${n} proposal${n === 1 ? '' : 's'}.`);
+    if (r) saved(r, `Approved ${done.length} proposal${done.length === 1 ? '' : 's'}.`, undoFor(done));
     setBulkBusy(false);
   };
   return (
@@ -330,26 +338,32 @@ export default function Grading({ vm, setReview, caps, reload }: { vm: ViewModel
               {proposals.length > 0 && <button className="btn approve" disabled={bulkBusy} onClick={approveAll}>{bulkBusy ? 'Saving…' : `Approve all ${proposals.length} proposals`}</button>}
               {Object.keys(vm.rec.review.decisions).length > 0 && <button className="btn ghost danger" onClick={async () => { if (confirm('Remove all your decisions and rubric changes for this evaluation?')) saved(await backend.resetReview(vm.rec.id), 'Review reset.'); }}>Reset my review</button>}
             </div>
-            <p className="small muted" style={{ margin: 0 }}>
-              AI proposals are drawn in dashed violet; your approved marks in solid teal. Approving accepts the proposed level and its cited evidence. Changing a level needs a short remark.
-            </p>
+            <p className="legend-line"><span className="sw-dash" /> AI proposal <span className="sw-solid" /> Approved by you
+              <Tip text="Approving accepts the proposed level and its cited evidence. Changing a level needs a short remark." /></p>
             {vm.rec.review.rubricOverride && <Callout tone="info">You changed the rubric after evaluation (total {vm.rubric.total_points} marks). Marks were recalculated without rerunning agents.</Callout>}
           </div>
         </div>
       </section>
       <section className="panel"><div className="panel-head"><h2>Score by section</h2></div><SectionRings a={a} size={84} /></section>
-      {toast && <div className="mt" role="status"><Callout tone="good">{toast}</Callout></div>}
       {err && <div className="mt" role="alert"><Callout tone="bad" title="Not saved">{err}</Callout></div>}
       <div className="mt-l">
-        {a.criteria.map((c) => (
-          <CriterionCard key={c.id} c={c} crit={critById.get(c.id)!} vm={vm}
+        {active.map((c) => (
+          <CriterionCard key={c.id} c={c} crit={critById.get(c.id)!} vm={vm} busy={busyId === c.id || bulkBusy}
             onOpen={() => setParams({ criterion: c.id })}
-            onQuickApprove={async () => { setErr(null); try { saved(await backend.saveTeacherDecision(vm.rec.id, approveEntry(c, critById.get(c.id)!)), `Approved ${c.title}.`); } catch (e) { setErr(`${c.title}: ${engineMessage(e)}`); } }} />
+            onQuickApprove={async () => {
+              setErr(null); setBusyId(c.id);
+              try { saved(await backend.saveTeacherDecision(vm.rec.id, approveEntry(c, critById.get(c.id)!)), `Approved ${c.title}.`, undoFor([c.id])); }
+              catch (e) { setErr(`${c.title}: ${engineMessage(e)}`); }
+              finally { setBusyId(null); }
+            }} />
         ))}
       </div>
-      <More summary="How the engine calculates marks">
-        <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>{a.limitations.map((l, i) => <li key={i}>{l}</li>)}</ul>
-      </More>
+      {excluded.length > 0 && (
+        <More summary={`${excluded.length} ${excluded.length === 1 ? 'criterion is' : 'criteria are'} not applicable to this submission`}>
+          {excluded.map((c) => <CriterionCard key={c.id} c={c} crit={critById.get(c.id)!} vm={vm} onOpen={() => setParams({ criterion: c.id })} onQuickApprove={() => {}} />)}
+        </More>
+      )}
+      <Snackbar msg={snack} onClose={closeSnack} />
       {open && critById.get(open.id) && <ReviewDrawer key={open.id} vm={vm} c={open} crit={critById.get(open.id)!} caps={caps} reload={reload} onClose={() => setParams({})} onSaved={saved} />}
       {editRubric && <RubricDrawer vm={vm} onClose={() => setEditRubric(false)} onSaved={saved} />}
     </>
