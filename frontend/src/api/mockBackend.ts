@@ -182,6 +182,7 @@ export class MockBackend implements Backend {
       started_at: new Date(run.started_at).toISOString(), elapsed_ms: elapsed, stage: run.cancelled ? 'failed' : last?.stage ?? 'queued',
       state: run.cancelled ? 'CANCELLED' : finished ? 'COMPLETED' : 'RUNNING', agents,
       events: seen.map((e) => ({ at_ms: e.at, stage: e.stage, agent: e.agent, message: e.message, level: e.level })),
+      has_repository: !!run.request.repository_url,
     };
   }
 

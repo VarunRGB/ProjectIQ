@@ -72,7 +72,10 @@ export default function RunProgress() {
 
   const finished = run.state !== 'RUNNING';
   const composed = run.executioner_mode === 'REVIEWED' || run.executioner_mode === 'RESUME';
-  const lanes = composed ? [LANES.find((l) => l.key === 'executioner')!, ...LANES.filter((l) => l.key !== 'executioner')] : LANES;
+  // Report-only: no code to run, so the Executioner step is left out from the start (older backends: once it is skipped).
+  const noCode = run.has_repository === false || (run.has_repository === undefined && run.agents.executioner?.state === 'skipped');
+  const base = noCode ? LANES.filter((l) => l.key !== 'executioner') : LANES;
+  const lanes = composed && !noCode ? [LANES.find((l) => l.key === 'executioner')!, ...LANES.filter((l) => l.key !== 'executioner')] : base;
   const pcts = lanes.map((l) => {
     let p = lanePct(l, run.agents[l.key] ?? { state: 'waiting' });
     if (p !== null) { p = Math.round(Math.max(p, best.current[l.key] ?? 0)); best.current[l.key] = p; } // never move backwards
@@ -82,7 +85,8 @@ export default function RunProgress() {
   const wsum = active.reduce((a, l) => a + l.weight, 0) || 1;
   let overall = Math.round(lanes.reduce((a, l, i) => a + (pcts[i] === null ? 0 : (pcts[i]! * l.weight) / wsum), 0));
   if (run.state === 'COMPLETED') overall = 100;
-  else overall = Math.min(99, overall);
+  else overall = Math.min(99, Math.max(overall, best.current.__overall ?? 0)); // the overall bar never moves backwards
+  best.current.__overall = overall;
   const current = lanes.find((l) => run.agents[l.key]?.state === 'running');
   const failedLanes = lanes.filter((l) => run.agents[l.key]?.state === 'failed');
 

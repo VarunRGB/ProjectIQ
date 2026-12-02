@@ -19,8 +19,10 @@ export function useCountUp(target: number | null, ms = 1100): number {
     const tick = (t: number) => {
       const k = Math.min(1, (t - start) / ms);
       const e = 1 - Math.pow(1 - k, 3);
-      setV(a + (target - a) * e);
-      if (k < 1) raf = requestAnimationFrame(tick); else from.current = target;
+      const val = a + (target - a) * e;
+      from.current = val; // remember where we are, so a new target continues from here instead of restarting
+      setV(val);
+      if (k < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
