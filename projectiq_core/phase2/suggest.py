@@ -81,13 +81,14 @@ def constrained_schema(request):
         key = c['criterion_alias']
         choices = tuple(c['levels']) + ('D',)
         refs = tuple(c['candidate_evidence_ids'])
-        props=dict(choice=(Literal[choices], ...),rationale=(str, Field(min_length=1,max_length=1200)))
+        props=dict(rationale=(str, Field(min_length=1,max_length=1200)))
         slot_fields={k:(Literal[tuple(v)], ...) for k,v in c['evidence_slots'].items()}
         slots=create_model(f'EvidenceSlots_{key}',__base__=StrictModel,**slot_fields)
         props['evidence']=(slots,...)
         props['additional_evidence_ids']=(list[Literal[refs]],Field(max_length=min(3,max(0,20-len(slot_fields)))))
         if c.get('feedback_required'):
             props.pop('rationale');props['feedback']=(Feedback, ...)
+        props['choice']=(Literal[choices], ...)
         row=create_model(f'Proposal_{key}',__base__=StrictModel,**props)
         fields[key] = (row, ...)
     return create_model('ConstrainedRubricProposals', __base__=StrictModel, **fields)
@@ -161,6 +162,8 @@ def prepare(bundle, rubric, *, criterion_ids=None, existing=None, max_chars=1800
         request.append({'criterion_alias':f'C{len(request)+1}','criterion_id':c.id,'description':c.title+': '+c.description,
             'levels':{f'L{i+1}':l.label+': '+l.descriptor for i,l in enumerate(c.levels) if (not l.requires_failed_observation or any(e.kind=='TEST_OBSERVATION' and e.data.get('outcome')=='FAILED' for e in best)) and not (hardening.active(bundle) and focus(c)=='FUNCTIONAL' and l.fraction>=.75 and not bundle.observations.get('executioner',{}).get('requirements_mapping_verified',False))},'minimum_evidence':c.minimum_evidence,
             'required_evidence':required,'candidate_evidence_ids':candidate_aliases,'feedback_required':c.feedback_required})
+        if c.id == 'problem_scope' and focus(c) == 'REPORT':
+            request[-1]['description'] += ' First identify the concrete problem and intended users, objectives, project boundaries and constraints in the supplied evidence. Distinguish a vague project purpose from a specific problem. An explicitly excluded feature is a documented boundary, not a missing constraint. A planned test expectation is not automatically a project-level measurable objective. Compare the actual teacher-provided descriptors, including their higher and lower levels; choose the best-supported level, not a default middle level. If the supplied evidence does not establish a claimed omission, describe the uncertainty rather than inventing a deficiency.'
         try:request[-1]['evidence_slots']=evidence_slots(list(zip(candidate_aliases,best)),required,c.minimum_evidence)
         except ValueError:
             request.pop();selected.pop(c.id)
