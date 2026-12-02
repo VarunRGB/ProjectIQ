@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AgentStatus, Provenance } from '../api/types';
 import { AGENT_STATUS, CRITERION_STATUS, PROVENANCE, TEST_OUTCOME, type Tone } from '../lib/labels';
 
@@ -6,9 +6,16 @@ export function Badge({ tone = 'muted', children, title }: { tone?: Tone; childr
   return <span className={`badge ${tone}`} title={title}>{children}</span>;
 }
 
+/** Keep the bubble inside the viewport: open it leftwards or rightwards near an edge. */
+function placeTip(el: HTMLElement) {
+  const r = el.getBoundingClientRect(); const half = 160; const w = window.innerWidth;
+  el.classList.toggle('tip-r', r.left + r.width / 2 + half > w - 12);
+  el.classList.toggle('tip-l', r.left + r.width / 2 - half < 12);
+}
+
 export function Tip({ text, children, label = 'More information' }: { text: ReactNode; children?: ReactNode; label?: string }) {
   return (
-    <span className="tip" tabIndex={0} aria-label={label}>
+    <span className="tip" tabIndex={0} aria-label={label} onMouseEnter={(e) => placeTip(e.currentTarget)} onFocus={(e) => placeTip(e.currentTarget)}>
       {children ?? <span className="tip-i" aria-hidden>i</span>}
       <span className="tip-body" role="tooltip">{text}</span>
     </span>
@@ -131,4 +138,71 @@ export function fmtDuration(sec?: number | null) {
   if (sec === null || sec === undefined) return '—';
   const m = Math.floor(sec / 60), s = Math.round(sec % 60);
   return m ? `${m} min ${s} s` : `${s} s`;
+}
+
+/** Page through a long list instead of rendering it all at once. */
+export function usePaged<T>(items: T[], size: number, resetKey: unknown) {
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [resetKey]);
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const p = Math.min(page, pages - 1);
+  return { rows: items.slice(p * size, p * size + size), page: p, pages, setPage, total: items.length, size };
+}
+
+export function Pager({ page, pages, setPage, total, size, noun = 'items' }: { page: number; pages: number; setPage: (n: number) => void; total: number; size: number; noun?: string }) {
+  if (total <= size) return null;
+  const from = page * size + 1; const to = Math.min(total, from + size - 1);
+  return (
+    <nav className="pager" aria-label="Pages">
+      <span className="small muted">Showing {from} to {to} of {total} {noun}</span>
+      <span className="row" style={{ gap: 6 }}>
+        <button className="btn sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+        {Array.from({ length: pages }, (_, i) => (
+          <button key={i} className={`btn sm pager-n ${i === page ? 'primary' : ''}`} aria-current={i === page ? 'page' : undefined} onClick={() => setPage(i)}>{i + 1}</button>
+        ))}
+        <button className="btn sm" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
+      </span>
+    </nav>
+  );
+}
+
+/** Section switcher inside a tab, so one long page becomes a few short ones. */
+export function SubNav<K extends string>({ items, value, onChange, label }: { items: { key: K; label: string; count?: number; warn?: boolean }[]; value: K; onChange: (k: K) => void; label: string }) {
+  return (
+    <div className="subnav" role="tablist" aria-label={label}>
+      {items.map((it) => (
+        <button key={it.key} role="tab" aria-selected={value === it.key} className={value === it.key ? 'on' : ''} onClick={() => onChange(it.key)}>
+          {it.label}{it.count !== undefined && <span className={`tab-count ${it.warn ? 'warn' : ''}`}>{it.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Status message pinned to the bottom of the screen, so feedback is visible wherever the user is scrolled. */
+export type SnackMsg = { text: string; tone?: 'good' | 'bad'; action?: { label: string; run: () => void | Promise<void> } };
+
+export function Snackbar({ msg, onClose }: { msg: SnackMsg | null; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(onClose, msg.action ? 8000 : 4000);
+    return () => clearTimeout(t);
+  }, [msg, onClose]);
+  if (!msg) return null;
+  return (
+    <div className={`snackbar ${msg.tone === 'bad' ? 'bad' : ''}`} role={msg.tone === 'bad' ? 'alert' : 'status'} aria-live="polite">
+      <span>{msg.text}</span>
+      {msg.action && (
+        <button className="snack-action" disabled={busy} onClick={async () => { setBusy(true); try { await msg.action!.run(); } finally { setBusy(false); } }}>
+          {busy ? 'Working…' : msg.action.label}
+        </button>
+      )}
+      <button className="snack-close" aria-label="Dismiss message" onClick={onClose}>×</button>
+    </div>
+  );
+}
+
+export function Spinner({ label }: { label: string }) {
+  return <div className="loading" role="status"><span className="spinner" aria-hidden />{label}</div>;
 }

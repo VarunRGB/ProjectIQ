@@ -25,7 +25,7 @@ export function FormatSummary({ f, size = 96 }: { f: IEEEFormat | undefined; siz
   if (!f) return <p className="small muted">This evaluation predates the format checker.</p>;
   const v = VERDICT[f.format_verdict] ?? VERDICT.NOT_EVALUATED;
   return (
-    <div className="row" style={{ gap: 18, flexWrap: 'nowrap' }}>
+    <div className="row" style={{ gap: 18 }}>
       <Ring value={f.score} size={size} tone={toneFor(f.score, 85, 70)} />
       <div>
         <Tip text={v.explain}><Badge tone={v.tone}>{v.label}</Badge></Tip>
@@ -62,7 +62,6 @@ export default function FormatTab({ f }: { f: IEEEFormat | undefined }) {
               <dt>Layout</dt><dd>{f.layout_verdict ?? 'Not available'}</dd>
               <dt>Scope</dt><dd>{SCOPE[f.assessment_scope ?? ''] ?? f.assessment_scope}</dd>
             </dl>
-            {f.disclaimer && <Callout tone="muted">{f.disclaimer}</Callout>}
           </div>
         </div>
       </section>

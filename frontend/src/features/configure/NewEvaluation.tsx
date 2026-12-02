@@ -155,14 +155,14 @@ export default function NewEvaluation({ caps }: { caps: BackendCapabilities | nu
           <div className="grid g2 mt-l">
             <div>
               <h4>Project report</h4>
-              <input ref={reportInput} type="file" accept=".pdf,.docx,.txt,.md" hidden onChange={(e) => setReport(e.target.files?.[0] ?? null)} />
+              <input ref={reportInput} type="file" aria-label="Project report file" accept=".pdf,.docx,.txt,.md" hidden onChange={(e) => setReport(e.target.files?.[0] ?? null)} />
               <div className="drop mt" role="button" tabIndex={0} onClick={() => reportInput.current?.click()} onKeyDown={(e) => e.key === 'Enter' && reportInput.current?.click()}>
                 {report ? <span className="file-chip">{report.name} <span className="muted">{Math.round(report.size / 1024)} KB</span></span> : <>Choose the report file<br /><span className="tiny">PDF, DOCX, TXT or Markdown. Scanned pages without text cannot be read.</span></>}
               </div>
             </div>
             <div>
               <h4>Reference documents for Integrity <span className="muted small">(optional)</span></h4>
-              <input ref={refsInput} type="file" multiple accept=".pdf,.docx,.txt,.md" hidden onChange={(e) => setRefs([...refs, ...Array.from(e.target.files ?? [])])} />
+              <input ref={refsInput} type="file" aria-label="Reference documents" multiple accept=".pdf,.docx,.txt,.md" hidden onChange={(e) => setRefs([...refs, ...Array.from(e.target.files ?? [])])} />
               <div className="drop mt" role="button" tabIndex={0} onClick={() => refsInput.current?.click()} onKeyDown={(e) => e.key === 'Enter' && refsInput.current?.click()}>
                 Add the papers the students cite<br /><span className="tiny">Without them, similarity is reported as unavailable, not as 0%.</span>
               </div>

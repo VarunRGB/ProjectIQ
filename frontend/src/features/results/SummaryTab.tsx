@@ -40,12 +40,12 @@ export default function SummaryTab({ vm }: { vm: ViewModel }) {
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <section className="panel" style={{ marginTop: 0 }}>
           <div className="panel-head">
-            <div><h2>What the report says</h2><p>Exact sentences selected from the report. These are the students’ claims, not verified facts.</p></div>
+            <h2>What the report says</h2>
             <Tip text="Selected deterministically from the extracted report text. No model rewrote them, and they never contribute to marks."><Badge tone="muted">{s.method === 'EXTRACTIVE_REPORT_CLAIMS' ? 'Extracted sentences' : 'Summary'}</Badge></Tip>
           </div>
           <p className="prose" style={{ fontFamily: 'var(--serif)', fontSize: 16.5, lineHeight: 1.65 }}>{s.summary}</p>
-          {s.key_points.length > 0 && <ul className="prose" style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6, paddingLeft: 18 }}>{s.key_points.map((k, i) => <li key={i} style={{ marginBottom: 6 }}>{k}</li>)}</ul>}
-          <p className="small muted">{s.word_count ? `${s.word_count.toLocaleString()} words in the extracted report.` : ''} Figures, tables and scanned pages may be missed by text extraction.</p>
+          {s.key_points.length > 0 && <ul className="prose" style={{ fontFamily: 'var(--serif)', fontSize: 16, lineHeight: 1.6, paddingLeft: 18 }}>{s.key_points.map((k, i) => <li key={i} style={{ marginBottom: 6 }}>{k}</li>)}</ul>}
+          {s.word_count ? <p className="small muted">{s.word_count.toLocaleString()} words in the report.</p> : null}
         </section>
         <section className="panel" style={{ marginTop: 0 }}>
           <div className="panel-head"><div><h2>What ProjectIQ checked independently</h2><p>Observations made by the agents, with their scope.</p></div></div>

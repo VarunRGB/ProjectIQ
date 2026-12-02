@@ -45,7 +45,7 @@ export default function RubricLibrary() {
                 <div className="ledger-bar" style={{ height: 14 }} aria-hidden>
                   {groups.map((g, i) => {
                     const s = t.rubric.criteria.filter((c) => c.group === g).reduce((a, c) => a + (shares[c.id] || 0), 0);
-                    return s > 0 ? <span key={g} className="lseg" style={{ flex: s, background: ['#1d2b53', '#3a4870', '#5b6a96', '#8592bb', '#b2bbd6', '#d5dbea'][i % 6] }} title={`${humanize(g)} ${Math.round(s * 100)}%`} /> : null;
+                    return s > 0 ? <span key={g} className="lseg" style={{ flex: s, background: ['#2c3d6e', '#3b4f88', '#5a6ca3', '#8492bf', '#b3bdda', '#d9deee'][i % 6] }} title={`${humanize(g)} ${Math.round(s * 100)}%`} /> : null;
                   })}
                 </div>
                 <div className="row tiny muted mt" style={{ gap: 12 }}>

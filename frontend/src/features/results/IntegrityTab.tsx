@@ -32,19 +32,18 @@ export function AIDetectionPanel({ ai }: { ai: AIAnalysis | null }) {
   return (
     <section className="panel" aria-labelledby="ai-h">
       <div className="panel-head">
-        <div><h2 id="ai-h">AI-generated writing estimate</h2><p>How much of the student’s own writing reads as machine-generated. A reason for a conversation, never proof and never a deduction.</p></div>
+        <h2 id="ai-h">AI-generated writing estimate</h2>
         <Badge tone={state.tone}>{state.label}</Badge>
       </div>
       {ai?.status === 'COMPLETED' && ai.estimated_percent !== null ? (
         <div className="grid g2" style={{ alignItems: 'center' }}>
-          <div className="row" style={{ gap: 20, flexWrap: 'nowrap' }}>
+          <div className="row" style={{ gap: 20 }}>
             <Gauge value={ai.estimated_percent} size={220} label="AI-like writing" caption="Advisory estimate" bands={[[15, 'good'], [35, 'warn'], [100, 'bad']]} />
             <div>
               <p style={{ margin: 0 }}>{ai.interpretation}</p>
               <p className="small muted" style={{ margin: '8px 0 0' }}>Confidence: <strong>{humanize(ai.confidence)}</strong>. Copied sentences are excluded before scoring.</p>
             </div>
           </div>
-          <Callout tone="info" title="How to use this">Formal, formulaic or non-native writing can read as machine-like, and edited AI text can read as human. Discuss flagged passages with the student; do not deduct marks on this basis. ProjectIQ never feeds this estimate into the grade.</Callout>
         </div>
       ) : (
         <Callout tone={state.tone === 'bad' ? 'bad' : 'muted'} title="No estimate">{state.text}</Callout>
@@ -71,7 +70,7 @@ export function AIDetectionPanel({ ai }: { ai: AIAnalysis | null }) {
           })}
         </div>
       )}
-      {(ai?.limitations?.length ?? 0) > 0 && <More summary="Limitations of this estimate"><ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>{ai!.limitations.map((l, i) => <li key={i}>{l}</li>)}</ul></More>}
+
     </section>
   );
 }
@@ -100,7 +99,7 @@ export default function IntegrityTab({ vm }: { vm: ViewModel }) {
     <>
       <section className="panel">
         <div className="panel-head">
-          <div><h2>Similarity with supplied references</h2><p>Overlap is something to read, not a plagiarism verdict. Shared definitions, standard phrasing and attributed paraphrase are normal. Quoted text and the reference list are excluded.</p></div>
+          <h2>Similarity with supplied references</h2>
           <AgentStatusBadge status={card.status} />
         </div>
         {!i.comparisonAvailable ? (
@@ -207,11 +206,6 @@ export default function IntegrityTab({ vm }: { vm: ViewModel }) {
 
       <AIDetectionPanel ai={i.ai} />
 
-      <section className="panel">
-        <h3>Method and limitations</h3>
-        <dl className="kv small mt">{Object.entries(i.backends).map(([k, v]) => <Fragment key={k}><dt>{humanize(k)}</dt><dd><code>{v}</code></dd></Fragment>)}</dl>
-        <ul className="small muted mt" style={{ paddingLeft: 18, marginBottom: 0 }}>{[...card.limitations, ...i.notes].map((n, k) => <li key={k}>{n}</li>)}</ul>
-      </section>
     </>
   );
 }

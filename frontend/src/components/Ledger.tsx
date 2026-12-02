@@ -21,9 +21,9 @@ export function GradeHeadline({ a }: { a: Recomputed }) {
   if (a.proposed_points !== null) {
     return (
       <>
-        <span className="grade-caption">Proposed grade, not yet approved</span>
+        <span className="grade-caption">Proposed grade</span>
         <span className="grade-num pencil">{fmtPoints(a.proposed_points)}<span className="of">/ {fmtPoints(a.max_points)}</span></span>
-        <span className="grade-sub">You have approved {a.reviewed_weight_percent}% of the weight. Approve or adjust the rest to finalise it.</span>
+        <span className="grade-sub">{a.reviewed_weight_percent ? `${a.reviewed_weight_percent}% approved by you` : 'Not approved yet'}</span>
       </>
     );
   }
@@ -93,11 +93,7 @@ export function CoverageMeter({ a }: { a: Recomputed }) {
         <span className="m-prop" style={{ width: `${prop}%` }} />
         <span className="m-gap" style={{ width: `${100 - a.assessed_weight_percent}%` }} />
       </div>
-      <div className="row between tiny muted" style={{ marginTop: 6 }}>
-        <span>Approved {a.reviewed_weight_percent}%</span>
-        <span>Proposed or objective {Math.round(prop * 100) / 100}%</span>
-        <span>Not assessed {Math.round((100 - a.assessed_weight_percent) * 100) / 100}%</span>
-      </div>
+
     </div>
   );
 }
@@ -113,12 +109,12 @@ export function SectionRings({ a, size = 92, animate = true }: { a: Recomputed; 
         const partial = g.unresolved_criterion_ids.length > 0;
         const name = g.id.charAt(0).toUpperCase() + g.id.slice(1).replace(/_/g, ' ');
         if (partial && g.assessed_max_points === 0) {
-          return <Ring key={g.id} value={null} size={size} label={name} sub={`Not assessed (of ${fmtPoints(g.max_points)})`} animate={animate} />;
+          return <Ring key={g.id} value={null} size={size} label={name} sub="Not assessed" animate={animate} />;
         }
         return (
           <Ring key={g.id} value={g.assessed_subtotal_points} max={partial ? g.assessed_max_points : g.max_points} size={size} animate={animate}
             tone={reviewed ? 'ink' : 'pencil'} display={fmtPoints(g.assessed_subtotal_points)} label={name}
-            sub={partial ? `of ${fmtPoints(g.assessed_max_points)} assessed so far` : `of ${fmtPoints(g.max_points)}${reviewed ? ', approved' : ', proposed'}`} />
+            sub={partial ? 'Partly assessed' : reviewed ? 'Approved' : 'Proposed'} />
         );
       })}
     </div>

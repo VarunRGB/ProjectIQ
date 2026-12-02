@@ -18,24 +18,35 @@ function Mark() {
   );
 }
 
+/** Simple line icons (list, plus, document) so the menu reads like other apps. */
+function Icon({ d }: { d: string }) {
+  return <svg className="nav-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 export default function App() {
   const loc = useLocation();
   const [caps, setCaps] = useState<BackendCapabilities | null>(null);
+  // Sidebar starts collapsed (icons only) to leave room for content; the choice is remembered.
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('projectiq.sidebar') === 'open'; } catch { return false; } });
+  const toggle = () => setOpen((o) => { try { localStorage.setItem('projectiq.sidebar', o ? 'closed' : 'open'); } catch { /* storage blocked */ } return !o; });
   useEffect(() => { backend.capabilities().then(setCaps); }, []);
   if (/^\/evaluations\/[^/]+\/report/.test(loc.pathname)) {
     return <Routes><Route path="/evaluations/:id/report" element={<ReportPage />} /></Routes>;
   }
   return (
-    <div className="shell">
+    <div className={`shell ${open ? '' : 'rail-collapsed'}`}>
       <aside className="rail">
+        <button className="rail-toggle" onClick={toggle} aria-expanded={open} aria-label={open ? 'Collapse menu' : 'Expand menu'} title={open ? 'Collapse menu' : 'Expand menu'}>
+          <Icon d={open ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} />
+        </button>
         <NavLink to="/" className="brand" end>
           <Mark />
           <span className="brand-name">ProjectIQ<span className="brand-sub">Project evaluation for faculty</span></span>
         </NavLink>
         <nav aria-label="Main">
-          <NavLink to="/" end>Evaluations</NavLink>
-          <NavLink to="/new">New evaluation</NavLink>
-          <NavLink to="/rubrics">Rubric templates</NavLink>
+          <NavLink to="/" end title="Evaluations"><Icon d="M4 6h16M4 12h16M4 18h10" /><span className="nav-label">Evaluations</span></NavLink>
+          <NavLink to="/new" title="New evaluation"><Icon d="M12 5v14M5 12h14" /><span className="nav-label">New evaluation</span></NavLink>
+          <NavLink to="/rubrics" title="Rubric templates"><Icon d="M5 4h11l3 3v13H5zM9 10h6M9 14h6M9 18h3" /><span className="nav-label">Rubric templates</span></NavLink>
         </nav>
         {caps && (
           <div className="rail-foot">
