@@ -141,6 +141,7 @@ class Job:
                     'elapsed_ms': max(0,int((end - self.started_mono) * 1000)), 'stage': self.stage, 'state': self.state,
                     'agents': agents, 'events': list(self.events), 'cancel_requested': self.cancelled,
                      'executioner_mode': getattr(self, 'executioner_mode', 'STATIC'),
+                     'has_repository': getattr(self, 'has_repository', None),
                      'workflow_status': getattr(self,'workflow_status',None),
                      'process_exit_code': getattr(self,'process_exit_code',None),
                      'has_limitations': getattr(self,'has_limitations',None)}
@@ -705,6 +706,7 @@ def _start_admitted(payload: dict):
     req['acknowledge_imported'] = bool(payload.get('acknowledge_imported'))
     job = Job(run_id, req['title'], eval_id)
     job.executioner_mode = mode
+    job.has_repository = bool(req.get('repository_url'))
     JOBS[run_id] = job
     try:
         # Non-daemon: normal Python shutdown waits for the active operation.

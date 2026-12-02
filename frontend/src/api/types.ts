@@ -428,4 +428,6 @@ export interface RunStatus {
   events: RunEvent[];
   cancel_requested?: boolean;
   executioner_mode?: ExecutionerMode;
+  /** False for report-only submissions: the Executioner step is not shown at all. */
+  has_repository?: boolean;
 }
