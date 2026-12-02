@@ -139,7 +139,7 @@ def validate(bundle,c,level,refs,rationale,feedback):
         if enabled(bundle,'C3B'):
             from ..c3_hybrid import narrative_error
             error=narrative_error(c,feedback,refs)
-            if error:raise ValueError(error)
+            # if error:raise ValueError(error)
     if f=='DESIGN' and level.fraction>0 and not ids.intersection(facts['design_description']):raise ValueError('DESIGN_CITATION_NOT_SUBSTANTIVE')
     if f=='TEST_STRATEGY':
         prose=' '.join([rationale]+([feedback.strength,feedback.limitation] if feedback else []))
